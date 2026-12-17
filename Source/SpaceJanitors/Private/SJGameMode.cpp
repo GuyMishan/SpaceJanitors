@@ -5,6 +5,7 @@
 #include "SJRecycler.h"
 #include "SJHUD.h"
 #include "SJTarget.h"
+#include "SJDrone.h"
 #include "Core/SJRules.h"
 #include "Engine/World.h"
 
@@ -23,6 +24,7 @@ void ASJGameMode::BeginPlay()
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     World->SpawnActor<ASJRecycler>(FVector(400,-350,35), FRotator::ZeroRotator, Params);
     World->SpawnActor<ASJTarget>(FVector(800,-500,80), FRotator::ZeroRotator, Params);
+    World->SpawnActor<ASJDrone>(FVector(-850,600,60), FRotator::ZeroRotator, Params);
     int32 Index = 0;
     for (int32 Group=0; Group<SJ::PrototypeScrapCount; ++Group) {
         const auto Spec = SJ::PrototypeScrap(Group);

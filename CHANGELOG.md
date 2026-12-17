@@ -13,3 +13,6 @@
 ## 0.0.5 (development)
 - Added shared cargo and batch sale, a starter 12-item contract with one-time reward, replicated crew snapshot, action status HUD and distance/occlusion guard.
 - Tested cargo capacity, rewards, failure atomicity, overflow, exact progression and deterministic randomized ledger requests.
+## 0.0.6 (development)
+- Added hostile prototype drone with server-only chase, replicated warning beacon, timed line-of-sight contact attack, and launch damage through existing target class.
+- Added replicated suit integrity, downed state, teammate rescue and emergency recovery. Portable combat-rule tests pass; actual gameplay remains untested.

@@ -21,6 +21,9 @@ public:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UCameraComponent> Camera;
     UPROPERTY(Replicated, BlueprintReadOnly) TObjectPtr<ASJScrap> HeldScrap;
     FString GetActionMessage() const;
+    UPROPERTY(Replicated, BlueprintReadOnly) int32 SuitIntegrity = 100;
+    bool IsDowned() const { return SuitIntegrity == 0; }
+    bool ApplyHazardDamage(int32 Damage);
 private:
     void MoveForward(float Value);
     void MoveRight(float Value);
@@ -30,6 +33,8 @@ private:
     void Deposit();
     void SellCargo();
     void Upgrade();
+    void Rescue();
+    UFUNCTION(Server, Reliable) void ServerRescue();
     UFUNCTION(Server, Reliable) void ServerSetVacuum(bool bActive);
     UFUNCTION(Server, Reliable) void ServerLaunch();
     UFUNCTION(Server, Reliable) void ServerDeposit();
@@ -45,6 +50,9 @@ private:
     bool CanUseHeldScrap() const;
     FString ActionMessage;
     double ActionMessageUntil = -1.0;
+    double RecoveryAt = -1.0;
+    double InvulnerableUntil = -1.0;
+    void Recover(bool bAssisted);
     bool TryAction();
     ASJGameState* CrewState() const;
 };

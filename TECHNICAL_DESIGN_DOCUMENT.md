@@ -13,3 +13,5 @@ UE 5.6 provisional; one C++ runtime module. Windows listen-server target. Bluepr
 - https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/EditorActorSubsystem?application_version=5.6
 - https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/EditorAssetSubsystem?application_version=5.6
 - https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/EditorLoadingAndSavingUtils?application_version=5.6
+- ASJDrone derives from ASJTarget, runs a 10 Hz server-only chase, holds a target weak pointer during windup, rechecks distance/visibility at impact, and replicates the beacon flag and movement. No navigation mesh.
+- ASJCharacter owns replicated suit integrity; authority releases tether and disables movement on zero, with a server timer for recovery or a nearby standing teammate's rescue RPC. Combat constants/math are portable in SJCombatRules. Movement correction, warning visibility, timing and rescue RPC must be validated in PIE.

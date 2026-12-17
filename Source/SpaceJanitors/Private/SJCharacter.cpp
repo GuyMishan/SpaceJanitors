@@ -3,6 +3,8 @@
 #include "SJRecycler.h"
 #include "SJGameState.h"
 #include "Core/SJCrewLedger.h"
+#include "Core/SJCombatRules.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
@@ -46,19 +48,21 @@ void ASJCharacter::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction("Deposit", IE_Pressed, this, &ASJCharacter::Deposit);
     Input->BindAction("SellCargo", IE_Pressed, this, &ASJCharacter::SellCargo);
     Input->BindAction("Upgrade", IE_Pressed, this, &ASJCharacter::Upgrade);
+    Input->BindAction("Rescue", IE_Pressed, this, &ASJCharacter::Rescue);
 }
-void ASJCharacter::MoveForward(float Value) { AddMovementInput(GetActorForwardVector(), Value); }
-void ASJCharacter::MoveRight(float Value) { AddMovementInput(GetActorRightVector(), Value); }
+void ASJCharacter::MoveForward(float Value) { if (!IsDowned()) AddMovementInput(GetActorForwardVector(), Value); }
+void ASJCharacter::MoveRight(float Value) { if (!IsDowned()) AddMovementInput(GetActorRightVector(), Value); }
 void ASJCharacter::BeginVacuum() { ServerSetVacuum(true); }
 void ASJCharacter::EndVacuum() { ServerSetVacuum(false); }
 void ASJCharacter::Launch() { ServerLaunch(); }
 void ASJCharacter::Deposit() { ServerDeposit(); }
 void ASJCharacter::SellCargo() { ServerSellCargo(); }
 void ASJCharacter::Upgrade() { ServerUpgrade(); }
+void ASJCharacter::Rescue() { ServerRescue(); }
 ASJGameState* ASJCharacter::CrewState() const { return GetWorld()->GetGameState<ASJGameState>(); }
 void ASJCharacter::ServerSetVacuum_Implementation(bool bActive)
 {
-    if (!Controller) return;
+    if (!Controller || IsDowned()) return;
     bVacuumActive = bActive;
     if (!bActive) ReleaseScrap();
 }
@@ -93,7 +97,12 @@ void ASJCharacter::TryAcquire()
 void ASJCharacter::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    if (!HasAuthority() || !bVacuumActive || !Controller) return;
+    if (!HasAuthority()) return;
+    if (IsDowned()) {
+        if (GetWorld()->GetTimeSeconds() >= RecoveryAt) Recover(false);
+        return;
+    }
+    if (!bVacuumActive || !Controller) return;
     const auto* State = CrewState();
     if (!State) return;
     const auto Spec = SJ::Spec(static_cast<SJ::Tier>(State->Crew.VacuumTier));
@@ -125,7 +134,7 @@ void ASJCharacter::Tick(float DeltaSeconds)
 }
 bool ASJCharacter::TryAction()
 {
-    if (!Controller || GetWorld()->GetTimeSeconds() < NextActionTime) return false;
+    if (!Controller || IsDowned() || GetWorld()->GetTimeSeconds() < NextActionTime) return false;
     NextActionTime = GetWorld()->GetTimeSeconds() + 0.25f;
     return true;
 }
@@ -219,8 +228,61 @@ void ASJCharacter::ServerUpgrade_Implementation()
         ClientActionMessage(State->Upgrade() ? TEXT("Crew vacuum upgraded!") : TEXT("Upgrade unavailable."));
     }
 }
+bool ASJCharacter::ApplyHazardDamage(int32 Damage)
+{
+    if (!HasAuthority() || !Controller) return false;
+    const double Now = GetWorld()->GetTimeSeconds();
+    const int32 NewIntegrity = SJ::ApplySuitDamage(SuitIntegrity, Damage, Now < InvulnerableUntil);
+    if (NewIntegrity == SuitIntegrity) return false;
+    SuitIntegrity = NewIntegrity;
+    if (IsDowned()) {
+        bVacuumActive = false;
+        ReleaseScrap();
+        GetCharacterMovement()->StopMovementImmediately();
+        GetCharacterMovement()->DisableMovement();
+        RecoveryAt = Now + SJ::AutoRecoverySeconds;
+        ClientActionMessage(TEXT("Suit disabled! Teammate rescue or automatic recovery."));
+    } else {
+        ClientActionMessage(TEXT("Drone hit your suit!"));
+    }
+    ForceNetUpdate();
+    return true;
+}
+void ASJCharacter::Recover(bool bAssisted)
+{
+    if (!HasAuthority() || !IsDowned()) return;
+    SuitIntegrity = SJ::RecoverSuit(SuitIntegrity, bAssisted);
+    InvulnerableUntil = GetWorld()->GetTimeSeconds() + SJ::RecoveryGraceSeconds;
+    GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+    ClientActionMessage(bAssisted ? TEXT("Teammate restored your suit!") : TEXT("Emergency suit recovery complete."));
+    ForceNetUpdate();
+}
+void ASJCharacter::ServerRescue_Implementation()
+{
+    if (!TryAction()) return;
+    ASJCharacter* Closest = nullptr;
+    double BestDistance = FMath::Square(300.0);
+    for (TActorIterator<ASJCharacter> It(GetWorld()); It; ++It) {
+        if (*It == this || !It->IsDowned() || !It->GetController()) continue;
+        const double Distance = FVector::DistSquared(GetActorLocation(), It->GetActorLocation());
+        if (Distance > BestDistance) continue;
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(RescueTrace), false, this);
+        Params.AddIgnoredActor(*It);
+        FHitResult Hit;
+        if (GetWorld()->LineTraceSingleByChannel(Hit, Camera->GetComponentLocation(), It->GetActorLocation(), ECC_Visibility, Params)) continue;
+        Closest = *It;
+        BestDistance = Distance;
+    }
+    if (!Closest) {
+        ClientActionMessage(TEXT("No downed teammate within reach."));
+        return;
+    }
+    Closest->Recover(true);
+    ClientActionMessage(TEXT("Teammate rescued!"));
+}
 void ASJCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const
 {
     Super::GetLifetimeReplicatedProps(Out);
     DOREPLIFETIME(ASJCharacter, HeldScrap);
+    DOREPLIFETIME(ASJCharacter, SuitIntegrity);
 }

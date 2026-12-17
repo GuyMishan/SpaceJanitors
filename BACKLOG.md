@@ -4,7 +4,8 @@
 - [ ] Tune vacuum physics and add visual/audio feedback.
 - [x] Add source-only cargo storage, batch sale and starter contract with portable tests.
 - [ ] Validate cargo and contract with real PIE clients.
-- [ ] Implement basic enemies and object damage.
+- [x] Implement source-only basic drone, launched object damage and suit rescue.
+- [ ] Validate drone and rescue in PIE and tune combat feel.
 - [ ] Implement mission and boss progression.
 - [ ] Replace provisional input bindings with Enhanced Input.
 - [ ] Add session discovery and reconnect/save.

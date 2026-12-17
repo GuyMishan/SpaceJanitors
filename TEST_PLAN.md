@@ -21,3 +21,12 @@ Python syntax compilation passed for the yard and art generators; yard script ha
 - Sell the first 12 pieces across different load sizes: 100 bonus is granted once, not on subsequent sales.
 - Verify host and guests see identical replicated counters, late-join snapshot, and action feedback. Distance/occlusion checks must reject remote deposits and sales.
 - Full 21-piece fixture should fund upgrades through tier 4 with 160 credits remaining, assuming every piece is sold and no other spending.
+
+## Hostile drone and suit rescue (pending PIE)
+Portable combat math tests passed (strike range, line-of-sight input, damage clamping, recovery and protection). Actual behavior and timing are still untested.
+- Drone begins in the rear of the yard, picks a nearby standing player, stops and raises a warning beacon for 0.75 s before an attack.
+- Dodge out of 160 cm or break visibility before strike; no damage. An unobstructed strike reduces integrity by 20.
+- Five hits disable a full suit; victim releases held scrap, cannot move/use gameplay actions, and self-recovers after 15 s at 40 integrity.
+- Another standing player within 300 cm can press R to restore a downed teammate to 65. Check wall rejection and simultaneous rescue. Both recovery modes grant three seconds of damage protection.
+- Shoot launched scrap into drone; confirm 60 HP is consumed correctly and drone destruction replicates. Stationary sphere remains independently available.
+- Verify actual pawn movement replication, attack beacon replication, and down/recovery on host and guest with lag. The drone currently has no pathfinding; report sticking or excessive collisions.

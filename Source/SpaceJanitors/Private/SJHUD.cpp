@@ -25,12 +25,13 @@ void ASJHUD::DrawHUD()
         DrawText(FString::Printf(TEXT("Tethered scrap: %d credits"), Character->HeldScrap->CreditValue), FLinearColor::Green, 24, 104);
     }
     if (Character) {
+        DrawText(FString::Printf(TEXT("SUIT: %d%% %s"), Character->SuitIntegrity, Character->IsDowned() ? TEXT("| DOWNED") : TEXT("")), Character->IsDowned() ? FLinearColor::Red : FLinearColor::White, 24, 130);
         const FString Message = Character->GetActionMessage();
         if (!Message.IsEmpty()) DrawText(Message, FLinearColor::Cyan, 24, Canvas->ClipY-83);
     }
     const FString UpgradeLabel = Crew.VacuumTier < 5
         ? FString::Printf(TEXT("U Host upgrade (%d)"), SJ::Spec(static_cast<SJ::Tier>(Crew.VacuumTier+1)).UpgradeCost)
         : TEXT("Vacuum max tier");
-    DrawText(TEXT("LMB Vacuum | RMB Launch | E Deposit | F Sell cargo"), FLinearColor::White, 24, Canvas->ClipY-52);
+    DrawText(TEXT("LMB Vacuum | RMB Launch | E Deposit | F Sell | R Rescue"), FLinearColor::White, 24, Canvas->ClipY-52);
     DrawText(UpgradeLabel, FLinearColor::White, 24, Canvas->ClipY-28);
 }

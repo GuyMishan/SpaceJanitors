@@ -8,3 +8,5 @@ Third checkpoint: original rusty vacuum mesh generator validated in Blender 4.3.
 Fourth checkpoint: test-yard creation script syntax-checked; engine execution not possible in current environment.
 
 Fifth checkpoint: shared six-slot cargo and batch sales, one-time first-contract reward, replicated crew snapshot and per-player action feedback implemented in source. Portable ledger tests (including 10,000 deterministic interleaved operations and UBSan) pass; no Unreal compile or multiplayer execution.
+
+Sixth checkpoint: hostile drone source, suit damage, downed/rescue and automatic recovery source; portable combat math tests and UBSan pass. No UE engine compile, real attack-time verification, pathfinding or multiplayer verification.
