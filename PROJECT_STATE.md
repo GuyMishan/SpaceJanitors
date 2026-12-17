@@ -12,3 +12,5 @@ Fifth checkpoint: shared six-slot cargo and batch sales, one-time first-contract
 Sixth checkpoint: hostile drone source, suit damage, downed/rescue and automatic recovery source; portable combat math tests and UBSan pass. No UE engine compile, real attack-time verification, pathfinding or multiplayer verification.
 
 Seventh checkpoint: six parallel specialist workstreams completed (level design, technical art, campaign rules, multiplayer audit, cloud QA, audio). Dedicated fix agents addressed audit findings in source. Campaign rules, all portable suites and UBSan pass; actual travel, AI, asset imports, networking and gameplay remain unverified. Final visual direction and NPC design await owner approval; all current visuals and sounds are prototype-only. See Docs/QA/IssueRegister.md and Docs/Design/ArtDirectionConsultation.md.
+
+Eighth checkpoint (dev/engine-qa-handoff): added Docs/QA/FirstEngineSession.md with ordered build, map, solo, multiplayer and asset acceptance gates mapped to the issue register. Documentation only; no tests rerun, no engine tickets closed, no local workloads. Branch remains isolated pending review.
