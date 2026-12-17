@@ -16,3 +16,6 @@
 - [x] Generate prototype drone, recycler, vacuum and nine sound-effect sources.
 - [ ] Obtain owner visual and audio direction approval; import approved assets and validate in engine.
 - [ ] Complete all pending engine-dependent QA tickets before identifying any build as playable.
+- [ ] Review flying and grounded hostile robot roster and friendly companion concept art with owner.
+- [ ] Validate first aerial and grounded combat archetypes in UE before implementing additional variants.
+- [ ] Design and test a bounded modular robot companion MVP after core co-op loop is functional.

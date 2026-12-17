@@ -15,3 +15,6 @@ Prove aim, pull, release, launch, sell and upgrade with a small test yard first.
 
 ## Visual progression
 Color is a core readability and world-identity variable. Functional vacuum tiers, world biomes, enemy families, and UI identifiers need distinct dominant palettes and secondary silhouette/icon cues. See Docs/Design/ColorIdentity.md for proposed palettes and accessibility requirements.
+
+## Robotic enemies and companions
+Ground and flying machines have varied attack roles, color identities, scale and silhouette progression. Rescuable, optional mechanical companions can specialize in combat, defense, repair or salvage utility through earned module upgrades. See Docs/Design/RoboticEnemiesAndCompanions.md (proposal awaiting owner feedback).
