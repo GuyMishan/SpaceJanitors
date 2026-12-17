@@ -8,6 +8,8 @@
 #include "Components/InputComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "Engine/StaticMesh.h"
+#include "UObject/ConstructorHelpers.h"
 #include "EngineUtils.h"
 #include "GameFramework/Controller.h"
 #include "Net/UnrealNetwork.h"
@@ -20,6 +22,14 @@ ASJCharacter::ASJCharacter()
     Camera->SetupAttachment(GetCapsuleComponent());
     Camera->SetRelativeLocation(FVector(0,0,64));
     Camera->bUsePawnControlRotation = true;
+    // Visible teammate proxy; the owning camera never sees its own placeholder body.
+    auto* Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CrewProxy"));
+    Body->SetupAttachment(GetCapsuleComponent());
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+    if (Cube.Succeeded()) Body->SetStaticMesh(Cube.Object);
+    Body->SetRelativeScale3D(FVector(0.55, 0.55, 1.4));
+    Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Body->SetOwnerNoSee(true);
 }
 void ASJCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 {
@@ -121,6 +131,7 @@ void ASJCharacter::ServerLaunch_Implementation()
 {
     if (!TryAction() || !IsValid(HeldScrap)) return;
     if (FVector::DistSquared(Camera->GetComponentLocation(), HeldScrap->GetActorLocation()) > FMath::Square(260.f)) return;
+    HeldScrap->ArmLaunch(this);
     HeldScrap->Mesh->AddImpulse(GetBaseAimRotation().Vector() * 1400.f, NAME_None, true);
     bVacuumActive = false;
     ReleaseScrap();

@@ -19,6 +19,12 @@ public:
     UPROPERTY(Replicated, BlueprintReadOnly) TObjectPtr<ASJCharacter> ClaimedBy;
     bool TryClaim(ASJCharacter* Character);
     void ReleaseClaim(ASJCharacter* Character);
+    void ArmLaunch(ASJCharacter* Character);
+private:
+    double ArmedUntil = -1.0;
+    UFUNCTION() void OnScrapHit(UPrimitiveComponent* HitComponent, AActor* OtherActor,
+        UPrimitiveComponent* OtherComponent, FVector NormalImpulse, const FHitResult& Hit);
+
 protected:
     virtual void BeginPlay() override;
 };

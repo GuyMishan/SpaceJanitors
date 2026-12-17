@@ -19,9 +19,29 @@ namespace SJ
         default: return {};
         }
     }
+    struct ScrapSpec { int MassGrams; int CreditValue; int Count; };
+    constexpr ScrapSpec PrototypeScrap(int index)
+    {
+        switch (index) {
+        case 0: return {2000, 15, 8};
+        case 1: return {9000, 35, 6};
+        case 2: return {25000, 70, 7};
+        default: return {};
+        }
+    }
+    constexpr int PrototypeScrapCount = 3;
     constexpr bool CanPull(Tier t, int massGrams)
     {
         return ValidTier(t) && massGrams > 0 && massGrams <= Spec(t).MaxMassGrams;
+    }
+    // Launch damage is a bounded prototype rule, not a physics-energy simulation.
+    constexpr int LaunchDamage(int massGrams)
+    {
+        return massGrams <= 0 ? 0 : massGrams >= 20000 ? 50 : 10 + massGrams / 500;
+    }
+    constexpr int RemainingHealth(int health, int damage)
+    {
+        return health <= 0 ? 0 : damage <= 0 ? health : damage >= health ? 0 : health - damage;
     }
     constexpr bool ValidValue(int value) { return value > 0 && value <= 10000; }
     constexpr bool CanCredit(int balance, int value)

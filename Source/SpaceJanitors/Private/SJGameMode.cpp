@@ -4,6 +4,8 @@
 #include "SJScrap.h"
 #include "SJRecycler.h"
 #include "SJHUD.h"
+#include "SJTarget.h"
+#include "Core/SJRules.h"
 #include "Engine/World.h"
 
 ASJGameMode::ASJGameMode()
@@ -20,13 +22,18 @@ void ASJGameMode::BeginPlay()
     FActorSpawnParameters Params;
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     World->SpawnActor<ASJRecycler>(FVector(400,-350,35), FRotator::ZeroRotator, Params);
-    for (int i=0; i<16; ++i) {
-        const FVector Position(350 + (i/4)*180, -60 + (i%4)*180, 90);
-        const FTransform Transform(FRotator::ZeroRotator, Position);
-        auto* Scrap = World->SpawnActorDeferred<ASJScrap>(ASJScrap::StaticClass(), Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-        if (!Scrap) continue;
-        Scrap->MassGrams = i<8 ? 2000 : i<12 ? 9000 : 25000;
-        Scrap->CreditValue = i<8 ? 15 : i<12 ? 35 : 70;
-        Scrap->FinishSpawning(Transform);
+    World->SpawnActor<ASJTarget>(FVector(800,-500,80), FRotator::ZeroRotator, Params);
+    int32 Index = 0;
+    for (int32 Group=0; Group<SJ::PrototypeScrapCount; ++Group) {
+        const auto Spec = SJ::PrototypeScrap(Group);
+        for (int32 i=0; i<Spec.Count; ++i, ++Index) {
+            const FVector Position(350 + (Index/4)*180, -60 + (Index%4)*180, 90);
+            const FTransform Transform(FRotator::ZeroRotator, Position);
+            auto* Scrap = World->SpawnActorDeferred<ASJScrap>(ASJScrap::StaticClass(), Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+            if (!Scrap) continue;
+            Scrap->MassGrams = Spec.MassGrams;
+            Scrap->CreditValue = Spec.CreditValue;
+            Scrap->FinishSpawning(Transform);
+        }
     }
 }
