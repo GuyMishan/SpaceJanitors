@@ -40,7 +40,7 @@ void ASJCharacter::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAxis("MoveRight", this, &ASJCharacter::MoveRight);
     Input->BindAxis("Turn", this, &APawn::AddControllerYawInput);
     Input->BindAxis("LookUp", this, &APawn::AddControllerPitchInput);
-    Input->BindAction("Jump", IE_Pressed, this, &ACharacter::Jump);
+    Input->BindAction("Jump", IE_Pressed, this, &ASJCharacter::BeginJump);
     Input->BindAction("Jump", IE_Released, this, &ACharacter::StopJumping);
     Input->BindAction("Vacuum", IE_Pressed, this, &ASJCharacter::BeginVacuum);
     Input->BindAction("Vacuum", IE_Released, this, &ASJCharacter::EndVacuum);
@@ -49,6 +49,57 @@ void ASJCharacter::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction("SellCargo", IE_Pressed, this, &ASJCharacter::SellCargo);
     Input->BindAction("Upgrade", IE_Pressed, this, &ASJCharacter::Upgrade);
     Input->BindAction("Rescue", IE_Pressed, this, &ASJCharacter::Rescue);
+}
+bool ASJCharacter::CanJumpInternal_Implementation() const
+{
+    // Checked by character movement on authority as well as client prediction.
+    return !IsDowned() && Super::CanJumpInternal_Implementation();
+}
+void ASJCharacter::BeginJump()
+{
+    if (!IsDowned()) Jump();
+}
+void ASJCharacter::OnRep_SuitIntegrity()
+{
+    RefreshDownedMovement();
+}
+void ASJCharacter::RefreshDownedMovement()
+{
+    auto* Movement = GetCharacterMovement();
+    if (!Movement || bDownedMovementSuppressed == IsDowned()) return;
+
+    bDownedMovementSuppressed = IsDowned();
+    if (bDownedMovementSuppressed) {
+        SavedMaxWalkSpeed = Movement->MaxWalkSpeed;
+        SavedMaxWalkSpeedCrouched = Movement->MaxWalkSpeedCrouched;
+        SavedMaxAcceleration = Movement->MaxAcceleration;
+        SavedAirControl = Movement->AirControl;
+        // Zero speed/acceleration suppress client-generated and server-applied movement
+        // input without entering MOVE_None, which also disables falling.
+        Movement->MaxWalkSpeed = 0.f;
+        Movement->MaxWalkSpeedCrouched = 0.f;
+        Movement->MaxAcceleration = 0.f;
+        Movement->AirControl = 0.f;
+
+        if (HasAuthority() || IsLocallyControlled()) {
+            const double VerticalVelocity = Movement->IsFalling() ? Movement->Velocity.Z : 0.0;
+            StopJumping();
+            ConsumeMovementInputVector();
+            Movement->StopMovementImmediately();
+            Movement->Velocity.Z = VerticalVelocity;
+        }
+    } else {
+        Movement->MaxWalkSpeed = SavedMaxWalkSpeed;
+        Movement->MaxWalkSpeedCrouched = SavedMaxWalkSpeedCrouched;
+        Movement->MaxAcceleration = SavedMaxAcceleration;
+        Movement->AirControl = SavedAirControl;
+        if (HasAuthority() || IsLocallyControlled()) {
+            StopJumping();
+            ConsumeMovementInputVector();
+        }
+        // Let the movement component retain its real walking/falling mode; do not
+        // put an airborne recovered character into walking or snap it to the floor.
+    }
 }
 void ASJCharacter::MoveForward(float Value) { if (!IsDowned()) AddMovementInput(GetActorForwardVector(), Value); }
 void ASJCharacter::MoveRight(float Value) { if (!IsDowned()) AddMovementInput(GetActorRightVector(), Value); }
@@ -62,9 +113,25 @@ void ASJCharacter::Rescue() { ServerRescue(); }
 ASJGameState* ASJCharacter::CrewState() const { return GetWorld()->GetGameState<ASJGameState>(); }
 void ASJCharacter::ServerSetVacuum_Implementation(bool bActive)
 {
-    if (!Controller || IsDowned()) return;
-    bVacuumActive = bActive;
-    if (!bActive) ReleaseScrap();
+    if (!Controller || IsDowned() || bVacuumRequested == bActive) return;
+    if (bActive) {
+        bVacuumRequested = true;
+        StartVacuumIfReady(GetWorld()->GetTimeSeconds());
+    } else {
+        StopVacuum(); // Never delay release, even when a start is pending.
+    }
+}
+void ASJCharacter::StartVacuumIfReady(double Now)
+{
+    if (!bVacuumRequested || bVacuumActive || Now < NextVacuumStartTime) return;
+    bVacuumActive = true;
+    NextVacuumStartTime = Now + 0.1;
+}
+void ASJCharacter::StopVacuum()
+{
+    bVacuumRequested = false;
+    bVacuumActive = false;
+    ReleaseScrap();
 }
 void ASJCharacter::ReleaseScrap()
 {
@@ -73,12 +140,12 @@ void ASJCharacter::ReleaseScrap()
 }
 void ASJCharacter::EndPlay(const EEndPlayReason::Type Reason)
 {
-    if (HasAuthority()) ReleaseScrap();
+    if (HasAuthority()) StopVacuum();
     Super::EndPlay(Reason);
 }
 void ASJCharacter::UnPossessed()
 {
-    if (HasAuthority()) { bVacuumActive = false; ReleaseScrap(); }
+    if (HasAuthority()) StopVacuum();
     Super::UnPossessed();
 }
 void ASJCharacter::TryAcquire()
@@ -102,11 +169,15 @@ void ASJCharacter::Tick(float DeltaSeconds)
         if (GetWorld()->GetTimeSeconds() >= RecoveryAt) Recover(false);
         return;
     }
-    if (!bVacuumActive || !Controller) return;
+    if (!Controller) return;
+    // A genuine second press during the start-rate window remains pending until
+    // the latest intent is released or the next permitted start time arrives.
+    StartVacuumIfReady(GetWorld()->GetTimeSeconds());
+    if (!bVacuumActive) return;
     const auto* State = CrewState();
     if (!State) return;
     const auto Spec = SJ::Spec(static_cast<SJ::Tier>(State->Crew.VacuumTier));
-    if (!IsValid(HeldScrap)) {
+    if (!IsValid(HeldScrap) || HeldScrap->ClaimedBy != this) {
         HeldScrap = nullptr;
         if (GetWorld()->GetTimeSeconds() >= NextAcquireTime) {
             NextAcquireTime = GetWorld()->GetTimeSeconds() + 0.10f;
@@ -143,8 +214,7 @@ void ASJCharacter::ServerLaunch_Implementation()
     if (!TryAction() || !CanUseHeldScrap()) return;
     HeldScrap->ArmLaunch(this);
     HeldScrap->Mesh->AddImpulse(GetBaseAimRotation().Vector() * 1400.f, NAME_None, true);
-    bVacuumActive = false;
-    ReleaseScrap();
+    StopVacuum();
 }
 bool ASJCharacter::IsNearRecycler() const
 {
@@ -184,13 +254,11 @@ void ASJCharacter::ServerDeposit_Implementation()
         return;
     }
     auto* State = CrewState();
-    if (!State || !State->DepositScrap(HeldScrap->CreditValue)) {
+    if (!State || !HeldScrap->TryDepositTo(*State, this)) {
         ClientActionMessage(TEXT("Cargo full or invalid scrap. Sell cargo first."));
         return;
     }
-    ASJScrap* Deposited = HeldScrap.Get();
-    ReleaseScrap();
-    Deposited->Destroy();
+    HeldScrap = nullptr;
     ClientActionMessage(TEXT("Scrap deposited in shared cargo."));
 }
 void ASJCharacter::ServerSellCargo_Implementation()
@@ -236,10 +304,8 @@ bool ASJCharacter::ApplyHazardDamage(int32 Damage)
     if (NewIntegrity == SuitIntegrity) return false;
     SuitIntegrity = NewIntegrity;
     if (IsDowned()) {
-        bVacuumActive = false;
-        ReleaseScrap();
-        GetCharacterMovement()->StopMovementImmediately();
-        GetCharacterMovement()->DisableMovement();
+        StopVacuum();
+        RefreshDownedMovement();
         RecoveryAt = Now + SJ::AutoRecoverySeconds;
         ClientActionMessage(TEXT("Suit disabled! Teammate rescue or automatic recovery."));
     } else {
@@ -253,8 +319,8 @@ void ASJCharacter::Recover(bool bAssisted)
     if (!HasAuthority() || !IsDowned()) return;
     SuitIntegrity = SJ::RecoverSuit(SuitIntegrity, bAssisted);
     InvulnerableUntil = GetWorld()->GetTimeSeconds() + SJ::RecoveryGraceSeconds;
-    GetCharacterMovement()->SetMovementMode(MOVE_Walking);
-    ClientActionMessage(bAssisted ? TEXT("Teammate restored your suit!") : TEXT("Emergency suit recovery complete."));
+    RefreshDownedMovement();
+    if (Controller) ClientActionMessage(bAssisted ? TEXT("Teammate restored your suit!") : TEXT("Emergency suit recovery complete."));
     ForceNetUpdate();
 }
 void ASJCharacter::ServerRescue_Implementation()

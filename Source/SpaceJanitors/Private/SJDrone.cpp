@@ -36,15 +36,48 @@ void ASJDrone::SetWindup(bool bActive)
     OnRep_Windup();
     ForceNetUpdate();
 }
+bool ASJDrone::HasClearPathTo(const ASJCharacter* Target) const
+{
+    if (!IsValid(Target)) return false;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(DroneVisibility), false, this);
+    Params.AddIgnoredActor(Target);
+    FHitResult Hit;
+    return !GetWorld()->LineTraceSingleByChannel(Hit, GetActorLocation(), Target->GetActorLocation(), ECC_Visibility, Params);
+}
 bool ASJDrone::CanStrikeTarget(const ASJCharacter* Target) const
 {
     if (!IsValid(Target) || !Target->GetController() || Target->IsDowned()) return false;
     const float Distance = float(FVector::Dist(GetActorLocation(), Target->GetActorLocation()));
-    FCollisionQueryParams Params(SCENE_QUERY_STAT(DroneStrike), false, this);
-    Params.AddIgnoredActor(Target);
+    if (Distance > SJ::DroneAttackRangeCm) return false;
+    return SJ::CanStrike(true, HasClearPathTo(Target), Distance);
+}
+bool ASJDrone::TryPursue(const ASJCharacter& Target, float DeltaSeconds)
+{
+    // Flat yard only. A swept direct move plus one bounded tangent move can avoid
+    // grazing a small prop; an obstructed route is not a pathfinding problem here.
+    const FVector Start = GetActorLocation();
+    FVector Direction = Target.GetActorLocation() - Start;
+    Direction.Z = 0;
+    const double Budget = FMath::Min(180.0 * FMath::Clamp(double(DeltaSeconds), 0.0, 0.25), Direction.Size());
+    if (Budget <= KINDA_SMALL_NUMBER) return false;
+    Direction = Direction.GetSafeNormal();
+
     FHitResult Hit;
-    const bool bClear = !GetWorld()->LineTraceSingleByChannel(Hit, GetActorLocation(), Target->GetActorLocation(), ECC_Visibility, Params);
-    return SJ::CanStrike(true, bClear, Distance);
+    SetActorLocation(Start + Direction * Budget, true, &Hit);
+    if (Hit.bBlockingHit && !Hit.bStartPenetrating) {
+        const double Remaining = Budget * (1.0 - FMath::Clamp(double(Hit.Time), 0.0, 1.0));
+        FVector Normal(Hit.Normal.X, Hit.Normal.Y, 0.0);
+        Normal = Normal.GetSafeNormal();
+        if (Remaining > KINDA_SMALL_NUMBER && !Normal.IsNearlyZero()) {
+            // Prefer a tangent oriented toward the goal. Head-on contact takes a
+            // deterministic side step instead of oscillating via random choices.
+            FVector Tangent(-Normal.Y, Normal.X, 0.0);
+            if (FVector::DotProduct(Tangent, Direction) < 0.0) Tangent *= -1.0;
+            FHitResult SideHit;
+            SetActorLocation(GetActorLocation() + Tangent * Remaining, true, &SideHit);
+        }
+    }
+    return FVector::DistSquared2D(Start, GetActorLocation()) > FMath::Square(1.0);
 }
 void ASJDrone::Tick(float DeltaSeconds)
 {
@@ -64,8 +97,9 @@ void ASJDrone::Tick(float DeltaSeconds)
     double BestDistance = FMath::Square(850.0);
     for (TActorIterator<ASJCharacter> It(GetWorld()); It; ++It) {
         if (!It->GetController() || It->IsDowned()) continue;
+        if (Now < RetryPursuitAt && BlockedPursuitTarget.Get() == *It) continue;
         const double Distance = FVector::DistSquared(GetActorLocation(), It->GetActorLocation());
-        if (Distance < BestDistance) {
+        if (Distance < BestDistance && HasClearPathTo(*It)) {
             Closest = *It;
             BestDistance = Distance;
         }
@@ -79,12 +113,12 @@ void ASJDrone::Tick(float DeltaSeconds)
         }
         return;
     }
-    // Flat test arena only: no pathfinding, navigation or traversal.
-    FVector Direction = Closest->GetActorLocation() - GetActorLocation();
-    Direction.Z = 0;
-    const FVector Step = Direction.GetSafeNormal() * FMath::Min(180.f * DeltaSeconds, float(Direction.Size()));
-    FHitResult Hit;
-    SetActorLocation(GetActorLocation() + Step, true, &Hit);
+    if (!TryPursue(*Closest, DeltaSeconds)) {
+        // Let another visible crew member win selection if this one cannot be
+        // reached by a swept move. Retry shortly if no alternative presents.
+        BlockedPursuitTarget = Closest;
+        RetryPursuitAt = Now + 0.75;
+    }
 }
 void ASJDrone::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const
 {

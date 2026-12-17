@@ -10,3 +10,9 @@
 - [ ] Replace provisional input bindings with Enhanced Input.
 - [ ] Add session discovery and reconnect/save.
 - [ ] Create approved original low-poly assets and ship hub.
+- [x] Draft vertical slice, boss and optional-area design.
+- [x] Build and test portable campaign gating.
+- [ ] Integrate campaign rules with authoritative UE travel / save / boss events.
+- [x] Generate prototype drone, recycler, vacuum and nine sound-effect sources.
+- [ ] Obtain owner visual and audio direction approval; import approved assets and validate in engine.
+- [ ] Complete all pending engine-dependent QA tickets before identifying any build as playable.

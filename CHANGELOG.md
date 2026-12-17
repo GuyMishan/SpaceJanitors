@@ -16,3 +16,9 @@
 ## 0.0.6 (development)
 - Added hostile prototype drone with server-only chase, replicated warning beacon, timed line-of-sight contact attack, and launch damage through existing target class.
 - Added replicated suit integrity, downed state, teammate rescue and emergency recovery. Portable combat-rule tests pass; actual gameplay remains untested.
+## 0.0.7 (development, multi-agent)
+- Added portable five-world progression and eight optional destination gates with validation and exhaustive/randomized tests. Not connected to actual UE travel.
+- Added original procedural drone/recycler models and nine synthetic audio effects; generated and technically validated, not imported into Unreal or approved as final style.
+- Added vertical slice/boss/optional-area design, art consultation brief, multiplayer audit, and QA-driven issue workflow with a cloud validation script.
+- Source hardening: scrap consumption latch and out-of-bounds recovery, vacuum intent guard, gravity-preserving incapacitation, visible-target drone pursuit, explicit four-seat admission, yard-only spawning, mass replication.
+- Independent QA discovered rapid vacuum reactivation could drop a final held press; dedicated MP-10 agent implemented deferred last-intent activation and lifecycle cancellation.

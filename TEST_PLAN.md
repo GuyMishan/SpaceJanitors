@@ -30,3 +30,6 @@ Portable combat math tests passed (strike range, line-of-sight input, damage cla
 - Another standing player within 300 cm can press R to restore a downed teammate to 65. Check wall rejection and simultaneous rescue. Both recovery modes grant three seconds of damage protection.
 - Shoot launched scrap into drone; confirm 60 HP is consumed correctly and drone destruction replicates. Stationary sphere remains independently available.
 - Verify actual pawn movement replication, attack beacon replication, and down/recovery on host and guest with lag. The drone currently has no pathfinding; report sticking or excessive collisions.
+
+## Cloud specialist preflight
+Run `bash Tests/validate_cloud.sh --ubsan`. Includes all four portable suites, project descriptor, syntax and Git checks. Campaign test checks five-world progression, optional unlocks and invalid-state immutability. See Docs/QA/IssueRegister.md for dedicated multiplayer acceptance tests.

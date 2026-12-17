@@ -21,6 +21,10 @@ private:
     TWeakObjectPtr<ASJCharacter> AttackTarget;
     double StrikeAt = 0.0;
     double NextAttackAt = 0.0;
+    TWeakObjectPtr<ASJCharacter> BlockedPursuitTarget;
+    double RetryPursuitAt = 0.0;
+    bool HasClearPathTo(const ASJCharacter* Target) const;
+    bool TryPursue(const ASJCharacter& Target, float DeltaSeconds);
     bool CanStrikeTarget(const ASJCharacter* Target) const;
     UFUNCTION() void OnRep_Windup();
     void SetWindup(bool bActive);

@@ -1,6 +1,7 @@
 #include "SJScrap.h"
 #include "SJCharacter.h"
 #include "SJTarget.h"
+#include "SJGameState.h"
 #include "Core/SJRules.h"
 #include "Engine/World.h"
 #include "Components/StaticMeshComponent.h"
@@ -10,9 +11,12 @@
 
 ASJScrap::ASJScrap()
 {
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.TickInterval = 0.5f;
     bReplicates = true;
     SetReplicateMovement(true);
     Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ScrapMesh"));
+    Mesh->SetMobility(EComponentMobility::Movable);
     SetRootComponent(Mesh);
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
     if (Cube.Succeeded()) Mesh->SetStaticMesh(Cube.Object);
@@ -26,16 +30,70 @@ ASJScrap::ASJScrap()
 void ASJScrap::BeginPlay()
 {
     Super::BeginPlay();
+    RecoveryLocation = GetActorLocation();
+    SetActorTickEnabled(HasAuthority() && bRecoverOutsidePrototypeYard);
+    ApplyMassProperties();
+}
+void ASJScrap::ApplyMassProperties()
+{
+    if (!Mesh) return;
+    // Scale is derived from the replicated value, not from movement replication.
     Mesh->SetWorldScale3D(FVector(MassGrams <= 5000 ? 0.35 : MassGrams <= 15000 ? 0.5 : 0.7));
     Mesh->SetMassOverrideInKg(NAME_None, FMath::Max(0.1f, MassGrams / 1000.f), true);
 }
+void ASJScrap::OnRep_MassGrams()
+{
+    ApplyMassProperties();
+}
+bool ASJScrap::SetMassGramsOnAuthority(int32 NewMassGrams)
+{
+    // Changing a held or armed object would change the tier gate or launch damage
+    // in flight. Only idle, unconsumed scrap may be retuned at runtime.
+    if (!HasAuthority() || bConsumed || IsValid(ClaimedBy) || NewMassGrams < 100) return false;
+    if (GetWorld() && ArmedUntil >= GetWorld()->GetTimeSeconds()) return false;
+    if (MassGrams == NewMassGrams) return true;
+    MassGrams = NewMassGrams;
+    ApplyMassProperties();
+    ForceNetUpdate();
+    return true;
+}
 bool ASJScrap::TryClaim(ASJCharacter* Character)
 {
-    if (!HasAuthority() || !IsValid(Character) || IsValid(ClaimedBy)) return false;
+    if (!HasAuthority() || bConsumed || !IsValid(Character) || IsValid(ClaimedBy)) return false;
     ArmedUntil = -1.0;
     ClaimedBy = Character;
     ForceNetUpdate();
     return true;
+}
+bool ASJScrap::TryDepositTo(ASJGameState& State, ASJCharacter* Character)
+{
+    if (!HasAuthority() || bConsumed || !IsValid(Character) || ClaimedBy != Character) return false;
+    if (!State.DepositScrap(CreditValue)) return false;
+    // Ledger commit and this latch are in the same authoritative game-thread call.
+    // Even if Destroy unexpectedly refuses, this item can never be claimed or sold again.
+    bConsumed = true;
+    ArmedUntil = -1.0;
+    ReleaseClaim(Character);
+    SetActorEnableCollision(false);
+    Mesh->SetSimulatePhysics(false);
+    SetActorHiddenInGame(true);
+    SetActorTickEnabled(false);
+    Destroy();
+    return true;
+}
+void ASJScrap::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    if (!HasAuthority() || bConsumed || !bRecoverOutsidePrototypeYard) return;
+    const FVector P = GetActorLocation();
+    if (FMath::Abs(P.X) <= 1700.0 && FMath::Abs(P.Y) <= 1700.0 && P.Z >= -150.0 && P.Z <= 2500.0) return;
+    // Preserve finite prototype inventory when a launch escapes the test yard.
+    ClaimedBy = nullptr;
+    ArmedUntil = -1.0;
+    SetActorLocation(RecoveryLocation, false, nullptr, ETeleportType::TeleportPhysics);
+    Mesh->SetPhysicsLinearVelocity(FVector::ZeroVector);
+    Mesh->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+    ForceNetUpdate();
 }
 void ASJScrap::ReleaseClaim(ASJCharacter* Character)
 {
@@ -59,7 +117,7 @@ void ASJScrap::ArmLaunch(ASJCharacter* Character)
 }
 void ASJScrap::OnScrapHit(UPrimitiveComponent*, AActor* OtherActor, UPrimitiveComponent*, FVector, const FHitResult&)
 {
-    if (!HasAuthority() || ArmedUntil < GetWorld()->GetTimeSeconds()) return;
+    if (!HasAuthority() || bConsumed || ArmedUntil < GetWorld()->GetTimeSeconds()) return;
     ArmedUntil = -1.0; // Only the first collision after an intentional launch counts.
     if (auto* Target = Cast<ASJTarget>(OtherActor))
         Target->ApplyScrapDamage(SJ::LaunchDamage(MassGrams));
