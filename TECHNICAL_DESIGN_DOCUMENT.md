@@ -1,8 +1,8 @@
 # Technical design
 UE 5.6 provisional; one C++ runtime module. Windows listen-server target. Blueprint/data assets, Enhanced Input, SaveGame, UMG and Steam session integration planned; no dependencies added until needed.
-- ASJCharacter: local input -> owned server RPC -> authority aim trace, single-claim tether, force, release, sale, launch; client never supplies price or target actor.
+- ASJCharacter: local input -> owned server RPC -> authority aim trace, single-claim tether, force, release, cargo deposit, batch sale, launch; client never supplies price or target actor.
 - ASJScrap: server claim and physics with replicated movement, mass and value.
-- ASJGameState: replicated shared credit balance and vacuum tier, server-only mutation via portable SJRules.
+- ASJGameState: replicated FSJCrewSnapshot with credits, vacuum tier, cargo count/value, sold count. Server-only game-thread transactions use portable SJCrewLedger. Failed operations preserve all state; sold count crossing 12 grants a one-time 100-credit contract payout. Client RPC feedback is transient and cosmetic; replicated state is authoritative.
 - ASJRecycler: location gate; range and obstruction checks.
 - ASJGameMode: server test fixture spawn; ASJHUD: debug-only HUD.
 - Host-only functional spending prevents guest grief; dedicated-server purchase policy not implemented.

@@ -10,3 +10,6 @@
 - Original low-poly Rusty Vacuum procedural mesh generator, Blender headless export and FBX round-trip verified. Not imported into Unreal.
 ## 0.0.4 (development)
 - Added guarded Unreal Editor Python tool to create a test yard (syntax-checked only). Expanded manual floor and start locations for the full fixture.
+## 0.0.5 (development)
+- Added shared cargo and batch sale, a starter 12-item contract with one-time reward, replicated crew snapshot, action status HUD and distance/occlusion guard.
+- Tested cargo capacity, rewards, failure atomicity, overflow, exact progression and deterministic randomized ledger requests.

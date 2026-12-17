@@ -2,7 +2,7 @@
 #include "SJScrap.h"
 #include "SJRecycler.h"
 #include "SJGameState.h"
-#include "Core/SJRules.h"
+#include "Core/SJCrewLedger.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
@@ -43,7 +43,8 @@ void ASJCharacter::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction("Vacuum", IE_Pressed, this, &ASJCharacter::BeginVacuum);
     Input->BindAction("Vacuum", IE_Released, this, &ASJCharacter::EndVacuum);
     Input->BindAction("Launch", IE_Pressed, this, &ASJCharacter::Launch);
-    Input->BindAction("Recycle", IE_Pressed, this, &ASJCharacter::Recycle);
+    Input->BindAction("Deposit", IE_Pressed, this, &ASJCharacter::Deposit);
+    Input->BindAction("SellCargo", IE_Pressed, this, &ASJCharacter::SellCargo);
     Input->BindAction("Upgrade", IE_Pressed, this, &ASJCharacter::Upgrade);
 }
 void ASJCharacter::MoveForward(float Value) { AddMovementInput(GetActorForwardVector(), Value); }
@@ -51,7 +52,8 @@ void ASJCharacter::MoveRight(float Value) { AddMovementInput(GetActorRightVector
 void ASJCharacter::BeginVacuum() { ServerSetVacuum(true); }
 void ASJCharacter::EndVacuum() { ServerSetVacuum(false); }
 void ASJCharacter::Launch() { ServerLaunch(); }
-void ASJCharacter::Recycle() { ServerRecycle(); }
+void ASJCharacter::Deposit() { ServerDeposit(); }
+void ASJCharacter::SellCargo() { ServerSellCargo(); }
 void ASJCharacter::Upgrade() { ServerUpgrade(); }
 ASJGameState* ASJCharacter::CrewState() const { return GetWorld()->GetGameState<ASJGameState>(); }
 void ASJCharacter::ServerSetVacuum_Implementation(bool bActive)
@@ -79,7 +81,7 @@ void ASJCharacter::TryAcquire()
 {
     const auto* State = CrewState();
     if (!State || !Controller) return;
-    const auto Tier = static_cast<SJ::Tier>(State->VacuumTier);
+    const auto Tier = static_cast<SJ::Tier>(State->Crew.VacuumTier);
     const FVector Eye = Camera->GetComponentLocation();
     const FVector Forward = GetBaseAimRotation().Vector();
     FHitResult Hit;
@@ -94,7 +96,7 @@ void ASJCharacter::Tick(float DeltaSeconds)
     if (!HasAuthority() || !bVacuumActive || !Controller) return;
     const auto* State = CrewState();
     if (!State) return;
-    const auto Spec = SJ::Spec(static_cast<SJ::Tier>(State->VacuumTier));
+    const auto Spec = SJ::Spec(static_cast<SJ::Tier>(State->Crew.VacuumTier));
     if (!IsValid(HeldScrap)) {
         HeldScrap = nullptr;
         if (GetWorld()->GetTimeSeconds() >= NextAcquireTime) {
@@ -129,8 +131,7 @@ bool ASJCharacter::TryAction()
 }
 void ASJCharacter::ServerLaunch_Implementation()
 {
-    if (!TryAction() || !IsValid(HeldScrap)) return;
-    if (FVector::DistSquared(Camera->GetComponentLocation(), HeldScrap->GetActorLocation()) > FMath::Square(260.f)) return;
+    if (!TryAction() || !CanUseHeldScrap()) return;
     HeldScrap->ArmLaunch(this);
     HeldScrap->Mesh->AddImpulse(GetBaseAimRotation().Vector() * 1400.f, NAME_None, true);
     bVacuumActive = false;
@@ -147,21 +148,76 @@ bool ASJCharacter::IsNearRecycler() const
     }
     return false;
 }
-void ASJCharacter::ServerRecycle_Implementation()
+bool ASJCharacter::CanUseHeldScrap() const
 {
-    if (!TryAction() || !IsValid(HeldScrap) || HeldScrap->ClaimedBy != this || !IsNearRecycler()) return;
-    if (FVector::DistSquared(Camera->GetComponentLocation(), HeldScrap->GetActorLocation()) > FMath::Square(260.f)) return;
+    if (!IsValid(HeldScrap) || HeldScrap->ClaimedBy != this) return false;
+    const FVector Eye = Camera->GetComponentLocation();
+    if (FVector::DistSquared(Eye, HeldScrap->GetActorLocation()) > FMath::Square(260.f)) return false;
+    FHitResult Hit;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(HeldScrapActionTrace), false, this);
+    Params.AddIgnoredActor(HeldScrap);
+    return !GetWorld()->LineTraceSingleByChannel(Hit, Eye, HeldScrap->GetActorLocation(), ECC_Visibility, Params);
+}
+void ASJCharacter::ClientActionMessage_Implementation(const FString& Message)
+{
+    ActionMessage = Message;
+    ActionMessageUntil = GetWorld()->GetTimeSeconds() + 3.0;
+}
+FString ASJCharacter::GetActionMessage() const
+{
+    return GetWorld() && GetWorld()->GetTimeSeconds() < ActionMessageUntil ? ActionMessage : FString();
+}
+void ASJCharacter::ServerDeposit_Implementation()
+{
+    if (!TryAction()) return;
+    if (!IsNearRecycler() || !CanUseHeldScrap()) {
+        ClientActionMessage(TEXT("Bring tethered scrap close to the recycler."));
+        return;
+    }
     auto* State = CrewState();
-    if (!State || !State->Sell(HeldScrap->CreditValue)) return;
-    ASJScrap* Sold = HeldScrap.Get();
+    if (!State || !State->DepositScrap(HeldScrap->CreditValue)) {
+        ClientActionMessage(TEXT("Cargo full or invalid scrap. Sell cargo first."));
+        return;
+    }
+    ASJScrap* Deposited = HeldScrap.Get();
     ReleaseScrap();
-    Sold->Destroy();
+    Deposited->Destroy();
+    ClientActionMessage(TEXT("Scrap deposited in shared cargo."));
+}
+void ASJCharacter::ServerSellCargo_Implementation()
+{
+    if (!TryAction()) return;
+    if (!IsNearRecycler()) {
+        ClientActionMessage(TEXT("Approach the recycler to sell cargo."));
+        return;
+    }
+    auto* State = CrewState();
+    if (!State) return;
+    const int PreviousCredits = State->Crew.Credits;
+    const int PreviousSold = State->Crew.SoldCount;
+    if (!State->SellCargo()) {
+        ClientActionMessage(TEXT("No cargo to sell or sale unavailable."));
+        return;
+    }
+    const bool bContract = PreviousSold < SJ::ContractQuota && State->Crew.SoldCount >= SJ::ContractQuota;
+    ClientActionMessage(FString::Printf(TEXT("+%d credits%s"), State->Crew.Credits - PreviousCredits,
+        bContract ? TEXT(" (contract reward included!)") : TEXT("")));
 }
 void ASJCharacter::ServerUpgrade_Implementation()
 {
-    // Listen-server host alone may spend shared credits during the prototype.
-    if (!TryAction() || !Controller->IsLocalController() || !IsNearRecycler()) return;
-    if (auto* State = CrewState()) State->Upgrade();
+    if (!TryAction()) return;
+    // Only the listen-server host may spend shared credits during this prototype.
+    if (!Controller->IsLocalController()) {
+        ClientActionMessage(TEXT("Only the host can buy crew upgrades."));
+        return;
+    }
+    if (!IsNearRecycler()) {
+        ClientActionMessage(TEXT("Approach the recycler to upgrade."));
+        return;
+    }
+    if (auto* State = CrewState()) {
+        ClientActionMessage(State->Upgrade() ? TEXT("Crew vacuum upgraded!") : TEXT("Upgrade unavailable."));
+    }
 }
 void ASJCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const
 {

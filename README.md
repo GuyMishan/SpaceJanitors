@@ -9,6 +9,6 @@ Install Unreal Engine 5.6 and Visual Studio 2022 with Game Development with C++.
 Use Play In Editor, then repeat with 2 players and Play As Listen Server. See TEST_PLAN.md.
 
 ## Controls
-WASD, mouse, Space. Hold left mouse to acquire and tether a scrap cube; right mouse launches close scrap. While holding close scrap near the recycler, E sells it. The host can press U near the recycler to upgrade the shared vacuum. No real-money mechanics.
+WASD, mouse, Space. Hold left mouse to acquire and tether a scrap cube; right mouse launches close scrap. While holding close scrap near the recycler, E deposits it into shared six-slot cargo. F sells the entire cargo and the first 12 recovered pieces earn a 100-credit contract bonus. The host can press U near the recycler to upgrade the shared vacuum. No real-money mechanics.
 
 Run portable tests: `bash Tests/run.sh` (C++17 compiler).

@@ -20,17 +20,21 @@ public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UCameraComponent> Camera;
     UPROPERTY(Replicated, BlueprintReadOnly) TObjectPtr<ASJScrap> HeldScrap;
+    FString GetActionMessage() const;
 private:
     void MoveForward(float Value);
     void MoveRight(float Value);
     void BeginVacuum();
     void EndVacuum();
     void Launch();
-    void Recycle();
+    void Deposit();
+    void SellCargo();
     void Upgrade();
     UFUNCTION(Server, Reliable) void ServerSetVacuum(bool bActive);
     UFUNCTION(Server, Reliable) void ServerLaunch();
-    UFUNCTION(Server, Reliable) void ServerRecycle();
+    UFUNCTION(Server, Reliable) void ServerDeposit();
+    UFUNCTION(Server, Reliable) void ServerSellCargo();
+    UFUNCTION(Client, Reliable) void ClientActionMessage(const FString& Message);
     UFUNCTION(Server, Reliable) void ServerUpgrade();
     bool bVacuumActive = false;
     float NextAcquireTime = 0.f;
@@ -38,6 +42,9 @@ private:
     void ReleaseScrap();
     void TryAcquire();
     bool IsNearRecycler() const;
+    bool CanUseHeldScrap() const;
+    FString ActionMessage;
+    double ActionMessageUntil = -1.0;
     bool TryAction();
     ASJGameState* CrewState() const;
 };

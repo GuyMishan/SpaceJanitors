@@ -6,3 +6,5 @@ Second checkpoint: 21-object fixture funds tiers 2–4 without respawns in a det
 Third checkpoint: original rusty vacuum mesh generator validated in Blender 4.3.2; .blend and FBX generated in scratch and FBX reimported. Script is persistent; generated binaries intentionally not committed. Unreal import, material display, visual quality and attachment remain unverified.
 
 Fourth checkpoint: test-yard creation script syntax-checked; engine execution not possible in current environment.
+
+Fifth checkpoint: shared six-slot cargo and batch sales, one-time first-contract reward, replicated crew snapshot and per-player action feedback implemented in source. Portable ledger tests (including 10,000 deterministic interleaved operations and UBSan) pass; no Unreal compile or multiplayer execution.

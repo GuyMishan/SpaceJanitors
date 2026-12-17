@@ -1,14 +1,23 @@
 # Tests
 ## Executed
+Crew ledger tests cover capacity limit, failed-operation atomicity, single batch payout, first-contract reward, credit/counter overflow, malformed state, full fixture tier-4 progression, and 10,000 deterministic serialized crew requests with a conservation oracle. Passed C++17 strict warnings and UBSan.
+
 Portable rule suite: compile with C++17, strict warnings; covers mass gate boundaries, invalid tiers, monotonic stats, capacity, failed purchases, exact payment, negative credit and integer overflow.
 ## Pending Unreal PIE
 1. Compile Development Editor, launch basic level; confirm 21 scrap cubes, recycler and stationary combat target.
 2. Aim at 2kg scrap; tether, release, reacquire, launch only when close; wall and range break tether.
-3. Hold 9kg scrap at tier 1: no claim. Recycle six 15-credit pieces at the station, host upgrades to tier 2. Confirm exact balance and 9kg acquisition.
-4. Two players approach same cube: one claim, no duplicate sale. Guest cannot buy upgrade. Both see credits and tier; late join receives state.
+3. Hold 9kg scrap at tier 1: no claim. Deposit six 15-credit pieces at the station with E, sell with F, host upgrades to tier 2. Confirm exact balance and 9kg acquisition.
+4. Two players approach same cube: one claim, no duplicate sale. Guest cannot buy upgrade. Both see credits, tier, cargo, sold count; late join receives state.
 5. Disconnect while holding: remaining player can acquire. Test obstructed recycler and distant sale rejection.
 6. Repeat with packet lag/loss and 4 players. Record frame rate, jitter, input response, repro and logs.
 No engine-side results have been observed.
 7. Launch scrap at the stationary sphere target. Confirm intentional first-hit damage only, heavier objects cause more damage, target disappears at zero health, and walls/floor consume the shot. Verify on both clients. No AI or enemy attacks yet.
 ## Editor tooling check
 Python syntax compilation passed for the yard and art generators; yard script has not run in UE. On first UE session, run from a clean Editor, confirm existing-map refusal and dirty-map refusal, verify the new floor, four starts and lights, then check map reload and multiplayer.
+
+## Cargo and contract PIE checks (pending)
+- Two players deposit simultaneously into a nearly full cargo: exactly one deposit succeeds if only one slot remains; failed scrap stays in world.
+- Deposit alone changes cargo, not wallet. Sell twice: second sale does not add money.
+- Sell the first 12 pieces across different load sizes: 100 bonus is granted once, not on subsequent sales.
+- Verify host and guests see identical replicated counters, late-join snapshot, and action feedback. Distance/occlusion checks must reject remote deposits and sales.
+- Full 21-piece fixture should fund upgrades through tier 4 with 160 credits remaining, assuming every piece is sold and no other spending.

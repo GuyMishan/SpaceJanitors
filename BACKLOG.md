@@ -2,7 +2,8 @@
 - [ ] Build Development Editor in Unreal 5.6 and fix integration errors.
 - [ ] Create and save prototype yard, validate 1 and 2 players.
 - [ ] Tune vacuum physics and add visual/audio feedback.
-- [ ] Add cargo storage and shared sell deposit.
+- [x] Add source-only cargo storage, batch sale and starter contract with portable tests.
+- [ ] Validate cargo and contract with real PIE clients.
 - [ ] Implement basic enemies and object damage.
 - [ ] Implement mission and boss progression.
 - [ ] Replace provisional input bindings with Enhanced Input.
