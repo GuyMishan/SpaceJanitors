@@ -6,3 +6,5 @@
 - Added stationary replicated combat target and server-only launched-scrap damage.
 - Added teammate proxy and three mass-dependent scrap sizes.
 - Shared fixture config with portable progression simulation; corrected fixture shortfall so tier 4 is achievable.
+## 0.0.3 (development)
+- Original low-poly Rusty Vacuum procedural mesh generator, Blender headless export and FBX round-trip verified. Not imported into Unreal.

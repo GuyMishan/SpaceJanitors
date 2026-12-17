@@ -10,3 +10,4 @@ Saved/
 *.suo
 build/
 __pycache__/
+Art/Generated/
