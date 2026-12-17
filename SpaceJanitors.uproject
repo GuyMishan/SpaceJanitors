@@ -1,0 +1,9 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.6",
+  "Category": "Games",
+  "Description": "Original cooperative space-cleaning adventure",
+  "Modules": [
+    {"Name": "SpaceJanitors", "Type": "Runtime", "LoadingPhase": "Default"}
+  ]
+}
