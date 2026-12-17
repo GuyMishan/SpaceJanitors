@@ -12,3 +12,12 @@ Two to four friends (or one solo player) are underqualified janitors for a comic
 Galactic Customs, asteroid belt, arena, black market, zero-G racing, mystery moon, abandoned UFO and vault. Ship as hub with travel encounters, cargo, recycler, shop, contracts, customization, trophies and pets. Optional contracts and secrets; separate functional and cosmetic progression. Cosmetic capsules use earned in-game cosmetic currency, transparent odds, duplicate protection and direct alternatives; no real money or functional advantages.
 ## Prototype
 Prove aim, pull, release, launch, sell and upgrade with a small test yard first. The five provisional tiers are Rusty, Magnetic, Extractor, Gravity, Black Hole. Values are hypotheses pending playtest.
+
+## Approved campaign gates and map
+Every world has a unique mandatory physical progression gate, never just a currency threshold. Optional activities never block progression. Target pacing 60% main objectives, 25% exploration/upgrades/combat, 15% optional activities.
+1. Galactic Dump (orange/rust): spawn beside broken ship; gather engine, battery, hull parts and navigation system; Garbage Golem guards final component. Visibly repair ship in stages and launch. Map zones: spawn/ship, shop/recycler, scrap fields, power station, robot factory, engine yard, locked vault, boss arena. Ship becomes persistent customizable hub with trophies and companions.
+2. Slime Planet (green): sticky atmosphere prevents departure; capture slimes, gather materials, defeat King Slime and build atmospheric purifier to escape.
+3. Abandoned Space Station (blue): hostile planetary/orbital defenses intercept approaching ship and force it into station capture/docking area. Restore power, bypass security, unlock rooms, defeat Security Administrator, disable interception and security, recover next-world coordinates and release ship. Exact interception presentation is provisional.
+4. Frozen Moon (cyan/white): mine crystals, activate heating, explore caves, defeat Crystal Worm and build advanced power source for interstellar jump.
+5. Living Planet (purple): combine acquired abilities, defeat Galactic Devourer, neutralize living core and escape before collapse.
+Prioritize first-world map generation and server-authoritative shared staged ship repair. Do not claim playable Unreal map until generated and tested in engine.
