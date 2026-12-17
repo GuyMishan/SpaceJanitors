@@ -25,3 +25,6 @@ All directions use inexpensive stylized low-poly assets and strong silhouette/re
 
 ## Approval output
 Once choices are made, create an Art Bible containing palette swatches, reference-free concept sketches, player/NPC silhouettes, material and triangle budgets, world identity sheets, UI examples, animation and VFX guidelines, and a prioritized asset list. Preserve approval dates and decisions. Keep gameplay development independent of the art selection.
+
+## Owner direction update
+Guy approved the prototype assets for initial use and liked the five vacuum concept silhouettes. He requested visibly different dominant colors per tier and distinctive color identities for planets and other gameplay concepts. Exact final palettes and NPC/world styling remain subject to review. See [ColorIdentity.md](ColorIdentity.md).
