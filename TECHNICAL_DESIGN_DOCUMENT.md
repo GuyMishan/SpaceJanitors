@@ -8,3 +8,8 @@ UE 5.6 provisional; one C++ runtime module. Windows listen-server target. Bluepr
 - Host-only functional spending prevents guest grief; dedicated-server purchase policy not implemented.
 - Risks: unverified engine API/physics replication, movement jitter, RPC spam limits, loss on reconnect, frame-dependent force response, late join state. No custom physics prediction or save yet.
 - ASJTarget: replicated stationary damage target; scrap collision only damages after an intentional server-validated launch, expires after two seconds, and is consumed by first impact. AI, real combat and physics damage validation remain pending.
+## Editor tool API references
+- https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/LevelEditorSubsystem?application_version=5.6
+- https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/EditorActorSubsystem?application_version=5.6
+- https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/EditorAssetSubsystem?application_version=5.6
+- https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/EditorLoadingAndSavingUtils?application_version=5.6

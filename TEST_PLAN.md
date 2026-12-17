@@ -10,3 +10,5 @@ Portable rule suite: compile with C++17, strict warnings; covers mass gate bound
 6. Repeat with packet lag/loss and 4 players. Record frame rate, jitter, input response, repro and logs.
 No engine-side results have been observed.
 7. Launch scrap at the stationary sphere target. Confirm intentional first-hit damage only, heavier objects cause more damage, target disappears at zero health, and walls/floor consume the shot. Verify on both clients. No AI or enemy attacks yet.
+## Editor tooling check
+Python syntax compilation passed for the yard and art generators; yard script has not run in UE. On first UE session, run from a clean Editor, confirm existing-map refusal and dirty-map refusal, verify the new floor, four starts and lights, then check map reload and multiplayer.
