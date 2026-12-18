@@ -39,3 +39,6 @@ Each of the five worlds has three recognizable NPC role families (15 world varia
 
 ## Approved companion color identity override
 Companion primary color identifies functional type, not upgrade tier. Preserve the same primary role color across all four upgrade tiers (attack companions always red). This supersedes previous instructions to change companion primary color per tier only; other equipment/world color rules remain unchanged. Communicate tier through silhouette, armor, attachments, lighting intensity, markings and explicit tier indicators while keeping all companions small and flying. Other role colors remain proposals pending approval.
+
+## Approved UI/UX implementation direction
+Implement the UI and input specification in Docs/Design/UIUXProposal.md as the baseline for the game. Prioritize main menu, input, HUD, lobby, inventory, NPC services, navigation, cosmetics and settings. Use UMG and Enhanced Input; preserve authoritative multiplayer state. Mockup statistics, prices, exact art and bindings remain tunable. Engine compilation and playtesting are required before declaring completion.
