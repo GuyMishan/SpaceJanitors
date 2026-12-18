@@ -71,18 +71,44 @@ bool ASJScrap::TryClaim(ASJCharacter* Character)
 bool ASJScrap::TryDepositTo(ASJGameState& State, ASJCharacter* Character)
 {
     if (!HasAuthority() || bConsumed || !IsValid(Character) || ClaimedBy != Character) return false;
-    if (!State.DepositScrap(CreditValue, CampaignWorldIndex, CampaignSourceId)) return false;
-    // Ledger commit and this latch are in the same authoritative game-thread call.
-    // Even if Destroy unexpectedly refuses, this item can never be claimed or sold again.
+    if (!State.DepositScrap(CreditValue, CampaignWorldIndex, CampaignSourceId, CampaignGeneration)) return false;
+    // Latch before deactivation; the same source gets a fresh generation only
+    // when the authoritative cooldown is ready. Prototype still destroys scrap.
     bConsumed = true;
     ArmedUntil = -1.0;
     ReleaseClaim(Character);
-    SetActorEnableCollision(false);
-    Mesh->SetSimulatePhysics(false);
-    SetActorHiddenInGame(true);
+    OnRep_Consumed();
     SetActorTickEnabled(false);
-    Destroy();
+    ForceNetUpdate();
+    if (State.Crew.bCampaign) {
+        // Park dormant physics at its safe spawn, not at a possible KillZ edge.
+        SetActorLocationAndRotation(RecoveryLocation,RecoveryRotation,false,nullptr,ETeleportType::TeleportPhysics);
+        GetWorldTimerManager().SetTimer(CampaignRespawnTimer,this,&ASJScrap::TryCampaignRespawn,1.0f,true);
+    } else Destroy();
     return true;
+}
+void ASJScrap::OnRep_Consumed()
+{
+    SetActorHiddenInGame(bConsumed);
+    SetActorEnableCollision(!bConsumed);
+    if (Mesh) Mesh->SetSimulatePhysics(!bConsumed);
+}
+void ASJScrap::TryCampaignRespawn()
+{
+    if (!HasAuthority() || !bConsumed) return;
+    auto* State = GetWorld()->GetGameState<ASJGameState>();
+    if (!State || !State->Crew.bCampaign) return;
+    const int64 Next = State->CampaignReadyGeneration(CampaignWorldIndex,SJ::Economy::SourceKind::Salvage,CampaignSourceId);
+    if (Next < 0 || Next != CampaignGeneration+1) return;
+    // Keep hidden/collision disabled until safe position and new generation are set.
+    SetActorLocationAndRotation(RecoveryLocation,RecoveryRotation,false,nullptr,ETeleportType::TeleportPhysics);
+    CampaignGeneration = Next;
+    bConsumed = false;
+    OnRep_Consumed();
+    RecoverToSpawn(true);
+    SetActorTickEnabled(true);
+    GetWorldTimerManager().ClearTimer(CampaignRespawnTimer);
+    ForceNetUpdate();
 }
 bool ASJScrap::HasCampaignSourceId() const
 {
@@ -153,6 +179,8 @@ void ASJScrap::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const
     DOREPLIFETIME(ASJScrap, ClaimedBy);
     DOREPLIFETIME(ASJScrap, CampaignWorldIndex);
     DOREPLIFETIME(ASJScrap, CampaignSourceId);
+    DOREPLIFETIME(ASJScrap, CampaignGeneration);
+    DOREPLIFETIME(ASJScrap, bConsumed);
 }
 
 void ASJScrap::ArmLaunch(ASJCharacter* Character)

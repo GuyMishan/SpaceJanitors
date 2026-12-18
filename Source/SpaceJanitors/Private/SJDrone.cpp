@@ -125,3 +125,11 @@ void ASJDrone::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const
     Super::GetLifetimeReplicatedProps(Out);
     DOREPLIFETIME(ASJDrone, bWindingUp);
 }
+
+void ASJDrone::OnCampaignDepleted()
+{
+    AttackTarget.Reset();
+    BlockedPursuitTarget.Reset();
+    StrikeAt = NextAttackAt = RetryPursuitAt = 0.0;
+    SetWindup(false);
+}

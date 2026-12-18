@@ -1,12 +1,14 @@
 #include "SJGameState.h"
 #include "Core/SJCrewLedger.h"
 #include "Net/UnrealNetwork.h"
+#include "HAL/PlatformTime.h"
 
 namespace
 {
+    int64 FarmNow() { return static_cast<int64>(FPlatformTime::Seconds() * 1000.0); }
     SJ::CrewLedger ReadLedger(const FSJCrewSnapshot& Crew)
     {
-        return {Crew.Credits, Crew.VacuumTier, Crew.CargoCount, Crew.CargoValue, Crew.SoldCount};
+        return {static_cast<int32>(Crew.Credits), Crew.VacuumTier, Crew.CargoCount, Crew.CargoValue, Crew.SoldCount};
     }
     void WriteLedger(FSJCrewSnapshot& Crew, const SJ::CrewLedger& Ledger)
     {
@@ -23,11 +25,11 @@ namespace
     }
 }
 
-bool ASJGameState::DepositScrap(int32 Value, int32 WorldIndex, int32 SourceId)
+bool ASJGameState::DepositScrap(int32 Value, int32 WorldIndex, int32 SourceId, int64 Generation)
 {
     if (!HasAuthority()) return false;
     if (Crew.bCampaign) {
-        if (!Campaign.Deposit(WorldIndex, SourceId)) return false;
+        if (!Campaign.Deposit(WorldIndex, SourceId, Generation, FarmNow())) return false;
         SyncCampaign(); return true;
     }
     auto Ledger = ReadLedger(Crew);
@@ -42,6 +44,7 @@ bool ASJGameState::SellCargo()
     if (Crew.bCampaign) {
         if (!Campaign.Sell()) return false;
         Campaign.ClaimContract();
+        Campaign.ClaimRepeatContract();
         SyncCampaign(); return true;
     }
     auto Ledger = ReadLedger(Crew);
@@ -91,6 +94,9 @@ void ASJGameState::SyncCampaign()
     Crew.KilledCount = int32(P->Killed.count());
     Crew.RequiredSold = SJ::Economy::Quota(SJ::Economy::SourceCount(World, Crew.CrewSize, false));
     Crew.RequiredKills = SJ::Economy::Quota(SJ::Economy::SourceCount(World, Crew.CrewSize, true));
+    Crew.RepeatSold = P->RepeatSold;
+    Crew.RepeatKilled = P->RepeatKilled;
+    Crew.bRepeatJobUnlocked = P->Gate;
     Crew.WorldIndex = World;
     Crew.UnlockedWorld = Campaign.UnlockedWorld();
     Crew.Reserved = Campaign.Reserved();
@@ -108,19 +114,20 @@ void ASJGameState::SyncCampaign()
     for (int32 I = 0; I < Crew.CrewSize; ++I) Crew.CosmeticTokens[I] = Campaign.GetPlayer(I)->Tokens;
     ForceNetUpdate();
 }
-bool ASJGameState::CampaignKill(int32 WorldIndex, int32 SourceId)
+bool ASJGameState::CampaignKill(int32 WorldIndex, int32 SourceId, int64 Generation)
 {
-    if (!HasAuthority() || !Crew.bCampaign || !Campaign.Kill(WorldIndex, SourceId)) return false;
+    if (!HasAuthority() || !Crew.bCampaign || !Campaign.Kill(WorldIndex, SourceId, Generation, FarmNow())) return false;
     Campaign.ClaimContract();
+    Campaign.ClaimRepeatContract();
     SyncCampaign(); return true;
 }
-bool ASJGameState::CanFightCampaignBoss(int32 WorldIndex) const
+bool ASJGameState::CanFightCampaignBoss(int32 WorldIndex, int64 Generation) const
 {
-    return HasAuthority() && Crew.bCampaign && WorldIndex == Campaign.World() && Campaign.CanDefeatBoss();
+    return HasAuthority() && Crew.bCampaign && WorldIndex == Campaign.World() && Campaign.CanDefeatBoss(Generation, FarmNow());
 }
-bool ASJGameState::CampaignBoss(int32 WorldIndex)
+bool ASJGameState::CampaignBoss(int32 WorldIndex, int64 Generation)
 {
-    if (!CanFightCampaignBoss(WorldIndex) || !Campaign.DefeatBoss()) return false;
+    if (!CanFightCampaignBoss(WorldIndex, Generation) || !Campaign.DefeatBoss(Generation, FarmNow())) return false;
     SyncCampaign(); return true;
 }
 bool ASJGameState::CampaignBuyGear(SJ::Economy::Gear Gear)
@@ -172,4 +179,9 @@ bool ASJGameState::CampaignClaimOptionalRoute(SJ::Economy::Route Route, bool bVe
 {
     if (!HasAuthority() || !Crew.bCampaign || !Campaign.ClaimOptionalRoute(Route, bVerifiedObjective)) return false;
     SyncCampaign(); return true;
+}
+
+int64 ASJGameState::CampaignReadyGeneration(int32 WorldIndex, SJ::Economy::SourceKind Kind, int32 SourceId) const
+{
+    return HasAuthority() && Crew.bCampaign ? Campaign.ReadyGeneration(WorldIndex,Kind,SourceId,FarmNow()) : -1;
 }

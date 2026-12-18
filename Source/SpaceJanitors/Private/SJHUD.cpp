@@ -16,7 +16,7 @@ void ASJHUD::DrawHUD()
     const auto* State = GetWorld()->GetGameState<ASJGameState>();
     if (!State) return;
     const auto& Crew = State->Crew;
-    DrawText(FString::Printf(TEXT("CREW: %d credits   |   VACUUM: Tier %d"), Crew.Credits, Crew.VacuumTier), FLinearColor::White, 24, 24, nullptr, 1.2f);
+    DrawText(FString::Printf(TEXT("CREW: %lld credits   |   VACUUM: Tier %d"), static_cast<long long>(Crew.Credits), Crew.VacuumTier), FLinearColor::White, 24, 24, nullptr, 1.2f);
     if (Crew.bCampaign) {
         DrawText(FString::Printf(TEXT("CARGO: %d/%d | Gross: %d | Net sale: %d | Advance offset: %d"),
             Crew.CargoCount, Crew.CargoCapacity, Crew.CargoValue, Crew.CargoNetValue, Crew.CargoRecoveryOffset),
@@ -29,8 +29,13 @@ void ASJHUD::DrawHUD()
         DrawText(FString::Printf(TEXT("WORLD %d: Scrap %d/%d | Mobs %d/%d | %s"), Crew.WorldIndex+1,
             Crew.SoldCount, Crew.RequiredSold, Crew.KilledCount, Crew.RequiredKills,
             Crew.bContractComplete ? TEXT("COMPLETE") : TEXT("OPEN")), FLinearColor::Yellow, 24, 78);
-        DrawText(FString::Printf(TEXT("Reserved: %d | Optional: %d | Suit: %d | Ship: %d"),
-            Crew.Reserved, Crew.Spendable, Crew.SuitTier, Crew.ShipTier), FLinearColor::White, 24, 156);
+        if (Crew.bRepeatJobUnlocked)
+            DrawText(FString::Printf(TEXT("Repeat job: Scrap %d/%d | Mobs %d/%d"), Crew.RepeatSold,
+                SJ::Economy::RepeatQuota(SJ::Economy::SourceCount(Crew.WorldIndex,Crew.CrewSize,false)),
+                Crew.RepeatKilled, SJ::Economy::RepeatQuota(SJ::Economy::SourceCount(Crew.WorldIndex,Crew.CrewSize,true))),
+                FLinearColor::Green,24,182);
+        DrawText(FString::Printf(TEXT("Reserved: %d | Optional: %lld | Suit: %d | Ship: %d"),
+            Crew.Reserved, static_cast<long long>(Crew.Spendable), Crew.SuitTier, Crew.ShipTier), FLinearColor::White, 24, 156);
     } else {
         DrawText(FString::Printf(TEXT("CONTRACT: Scrap recovery %d/%d   |   %s"),
             FMath::Min(Crew.SoldCount, Crew.RequiredSold), Crew.RequiredSold,
@@ -39,9 +44,9 @@ void ASJHUD::DrawHUD()
     const auto* Character = Cast<ASJCharacter>(GetOwningPawn());
     if (Character && IsValid(Character->HeldScrap)) {
         if (Crew.bCampaign) {
-            const int32 Gross = SJ::Economy::SourceValue(Character->HeldScrap->CampaignWorldIndex,
-                Crew.CrewSize, false, Character->HeldScrap->CampaignSourceId);
-            const int32 RemainingAdvance = FMath::Max(0, Crew.RecoveryOutstanding - Crew.CargoRecoveryOffset);
+            const int32 Gross = SJ::Economy::HarvestValue(Character->HeldScrap->CampaignWorldIndex,
+                Crew.CrewSize, false, Character->HeldScrap->CampaignSourceId, Character->HeldScrap->CampaignGeneration);
+            const int32 RemainingAdvance = Character->HeldScrap->CampaignGeneration == 0 ? FMath::Max(0, Crew.RecoveryOutstanding - Crew.CargoRecoveryOffset) : 0;
             DrawText(FString::Printf(TEXT("Tethered scrap: %d gross | %d additional net"), Gross,
                 Gross - FMath::Min(Gross, RemainingAdvance)), FLinearColor::Green, 24, 104);
         } else {

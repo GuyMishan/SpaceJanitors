@@ -16,6 +16,8 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     UPROPERTY(ReplicatedUsing=OnRep_Windup, BlueprintReadOnly) bool bWindingUp = false;
+protected:
+    virtual void OnCampaignDepleted() override;
 private:
     UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> WarningMesh;
     TWeakObjectPtr<ASJCharacter> AttackTarget;

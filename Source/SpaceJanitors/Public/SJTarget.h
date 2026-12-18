@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "TimerManager.h"
 #include "SJTarget.generated.h"
 
 class UStaticMeshComponent;
@@ -18,5 +19,16 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Campaign") int32 CampaignWorldIndex = -1;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Campaign") int32 CampaignMobId = -1;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Campaign") bool bCampaignBoss = false;
+    UPROPERTY(Replicated, BlueprintReadOnly, Category="Campaign") int64 CampaignGeneration = 0;
     void ApplyScrapDamage(int32 Damage);
+protected:
+    virtual void BeginPlay() override;
+    virtual void OnCampaignDepleted() {}
+private:
+    UPROPERTY(ReplicatedUsing=OnRep_Depleted) bool bCampaignDepleted = false;
+    FTimerHandle CampaignRespawnTimer;
+    FTransform CampaignSpawn;
+    int32 CampaignInitialHealth = 100;
+    UFUNCTION() void OnRep_Depleted();
+    void TryCampaignRespawn();
 };

@@ -32,3 +32,11 @@ No issue is marked fully verified until its acceptance evidence is obtained. Por
 | ECO-QA-09 | Open, engine | Benchmark real playtime, feel and resource throughput; tune costs and quotas. |
 | ECO-QA-10 | Fixed, portable/UBSan pass | Extreme invalid suit-tier values clamp before subtraction; no signed overflow. |
 | ECO-QA-11 | Fixed, portable/UBSan pass | Invalid vacuum tier rejected before uint8 enum conversion; wrapped tier cannot become a valid tier. |
+
+## Renewable farming (portable pass, Unreal pending)
+| Ticket | Status | Acceptance |
+|---|---|---|
+| FARM-QA-01 | Portable and independent review pass | Fresh generation and cooldown boundaries; repeat receipts never increase first-pass quotas, gate flags or recovery budget; stale/future generation rejected, mixed cargo separates repeat income from advance offsets. |
+| FARM-QA-02 | Engine blocked | Same live world: registered actors hide, disable collision/physics, reset attack state, restore same ID and next generation at safe authored spawn; test 1/2/4 players, late join, simultaneous requests, boss rematch after gate. |
+| FARM-QA-03 | Integration blocked | Save/load/travel persistence and stable-generation rebinding on recreated source actors. Carry cooldown deadlines using remaining duration (not stale process epoch); never reset earned credits, tokens, or generations on map reload. |
+| FARM-QA-04 | Engine blocked | Measure repeat credit/minute in every world, actual cooldown visibility and downtime, and no-grind main campaign pacing. |

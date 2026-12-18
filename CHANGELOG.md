@@ -28,3 +28,8 @@
 - Added authority-only GameState adapters, opt-in campaign mode, source IDs, sale/kill integration, HUD gross/net/reserve status and functional stat tuning (vacuum/suit/cargo); no-ammo pulse and stable-ID scrap recovery.
 - Separated legacy campaign route prototype; tested 32 economic coverage scenarios, 1000 randomized campaign runs, worst-case source quotas, full completion spending, future gate locks, and one-time awards. Five suites, strict warning flags and UBSan.
 - Updated design, QA and status; actual UE build, multiplayer, maps, authored objectives, NPC UI, persistence and playtime remain unverified.
+
+## Renewable farming
+- Stable source generation, authoritative cooldowns, repeat loot and post-gate boss/job payouts; first-pass balances and story gates preserved.
+- 64-bit credit and cosmetic balances; dormant salvage/target restoration code, drone reset, HUD renewable prices and repeat job progress.
+- Added 8,000 repeat pair and 400 repeat-job checks; all 5 strict portable suites and UBSan pass. Engine, persistence and authored map verification pending.

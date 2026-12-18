@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "TimerManager.h"
 #include "SJScrap.generated.h"
 
 class UStaticMeshComponent;
@@ -24,6 +25,7 @@ public:
     // Stable authored IDs (zero-based per destination); never set from client input.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Campaign") int32 CampaignWorldIndex = -1;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Campaign") int32 CampaignSourceId = -1;
+    UPROPERTY(Replicated, BlueprintReadOnly, Category="Campaign") int64 CampaignGeneration = 0;
     // Campaign source safe-return bounds are measured from the authored spawn.
     // Tune per source/map and keep its original spawn clear of hazards/KillZ.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Campaign", meta=(ClampMin="1000.0")) float CampaignRecoveryRadiusCm = 45000.f;
@@ -37,7 +39,10 @@ public:
     bool SetMassGramsOnAuthority(int32 NewMassGrams);
 private:
     double ArmedUntil = -1.0;
-    bool bConsumed = false;
+    UPROPERTY(ReplicatedUsing=OnRep_Consumed) bool bConsumed = false;
+    FTimerHandle CampaignRespawnTimer;
+    UFUNCTION() void OnRep_Consumed();
+    void TryCampaignRespawn();
     FVector RecoveryLocation = FVector::ZeroVector;
     FRotator RecoveryRotation = FRotator::ZeroRotator;
     bool bRecoveryInitialized = false;

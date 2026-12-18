@@ -300,14 +300,14 @@ void ASJCharacter::ServerSellCargo_Implementation()
     }
     auto* State = CrewState();
     if (!State) return;
-    const int PreviousCredits = State->Crew.Credits;
+    const int64 PreviousCredits = State->Crew.Credits;
     const bool bPreviousContract = State->Crew.bContractComplete;
     if (!State->SellCargo()) {
         ClientActionMessage(TEXT("No cargo to sell or sale unavailable."));
         return;
     }
     const bool bContract = !bPreviousContract && State->Crew.bContractComplete;
-    ClientActionMessage(FString::Printf(TEXT("+%d credits%s"), State->Crew.Credits - PreviousCredits,
+    ClientActionMessage(FString::Printf(TEXT("+%lld credits%s"), static_cast<long long>(State->Crew.Credits - PreviousCredits),
         bContract ? TEXT(" (contract reward included!)") : TEXT("")));
 }
 void ASJCharacter::ServerUpgrade_Implementation()

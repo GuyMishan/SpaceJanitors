@@ -3,9 +3,32 @@
 #include "Core/SJRules.h"
 #include <array>
 #include <bitset>
+#include <limits>
 
 namespace SJ::Economy
 {
+    using Money = std::int64_t;
+    using Stamp = std::int64_t; // authority monotonic milliseconds, never client-supplied
+    constexpr Money MoneyMax = std::numeric_limits<Money>::max();
+    constexpr Money AddMoney(Money balance, int value) {
+        return balance > MoneyMax - value ? MoneyMax : balance + value;
+    }
+    enum class SourceKind : int { Salvage, Mob, Boss };
+    constexpr Stamp Cooldown(SourceKind kind) {
+        return kind == SourceKind::Salvage ? 60000 : kind == SourceKind::Mob ? 90000 :
+            kind == SourceKind::Boss ? 300000 : 0;
+    }
+    struct SourceCycle {
+        Stamp Next = 0, ReadyAt = 0;
+        bool Ready(Stamp generation, Stamp now, SourceKind kind) const {
+            const Stamp delay = Cooldown(kind);
+            return delay > 0 && generation >= 0 && generation == Next && Next < MoneyMax &&
+                now >= ReadyAt && now <= MoneyMax-delay;
+        }
+        void Consume(Stamp now, SourceKind kind) { ++Next; ReadyAt = now + Cooldown(kind); }
+    };
+    constexpr int RepeatValue(int first) { return first > 0 ? first / 2 + first % 2 : 0; }
+    constexpr int RepeatQuota(int count) { return (count + 3) / 4; }
     constexpr int Worlds = 5, MaxCrew = 4, MaxSources = 80, SkinsPerWorld = 6, OptionalRoutes = 8;
     enum class Gear : int { Vacuum, Suit, Ship };
     enum class Module : int { Vacuum, Suit, Ship };
@@ -97,24 +120,35 @@ namespace SJ::Economy
     constexpr int CompanionStrengthPercent(int tier) {
         return tier <= 0 ? 0 : 100 + 25*BoundedLevel(tier-1,3);
     }
+    constexpr int HarvestValue(int w, int crew, bool mobs, int id, Stamp generation) {
+        if (generation < 0) return 0;
+        const int value = SourceValue(w,crew,mobs,id);
+        return generation == 0 ? value : RepeatValue(value);
+    }
     struct WorldProgress {
         std::bitset<MaxSources> Deposited, Killed;
+        std::array<SourceCycle,MaxSources> ScrapCycles{}, MobCycles{};
+        SourceCycle BossCycle;
         int Sold = 0, Earned = 0, Recovery = 0, RecoveryOutstanding = 0;
+        int RepeatSold = 0, RepeatKilled = 0; // fresh repeat job progress, capped at quota
         std::array<bool,3> GearBought{}, Modules{};
         bool Contract = false, Boss = false, Gate = false, Side = false;
     };
     struct PlayerCosmetics {
-        int Tokens = 0;
+        Money Tokens = 0;
         std::array<std::bitset<SkinsPerWorld>, Worlds> Owned{};
     };
     class Ledger {
-        int Size, Current = 0, Frontier = 0, Credits = 0, CargoCount = 0, CargoValue = 0;
+        int Size, Current = 0, Frontier = 0, CargoCount = 0, CargoValue = 0;
+        int CargoFirstCount = 0, CargoFirstValue = 0;
+        Money Credits = 0;
         bool Finished = false;
         std::bitset<OptionalRoutes> CompletedRoutes;
         std::array<WorldProgress, Worlds> Progress{};
         std::array<PlayerCosmetics, MaxCrew> Players{};
         std::array<int,3> Companions{};
-        void Earn(int w, int amount) { Credits += amount; Progress[w].Earned += amount; }
+        void Earn(int w, int amount) { Credits = AddMoney(Credits,amount); Progress[w].Earned += amount; }
+        void EarnRepeat(int amount) { Credits = AddMoney(Credits,amount); }
         void EarnSource(int w, int amount) {
             // An emergency grant is an advance against remaining finite sources,
             // so clearing the minimum then revisiting cannot inflate total income.
@@ -124,7 +158,7 @@ namespace SJ::Economy
             Earn(w, amount - offset);
         }
         void GrantTokens(int amount) {
-            for (int i=0; i<Size; ++i) Players[i].Tokens += amount;
+            for (int i=0; i<Size; ++i) Players[i].Tokens = AddMoney(Players[i].Tokens,amount);
         }
         bool SpendOptional(int amount) {
             if (amount <= 0 || Spendable() < amount) return false;
@@ -137,14 +171,14 @@ namespace SJ::Economy
         int World() const { return Current; }
         int UnlockedWorld() const { return Frontier; }
         bool Complete() const { return Finished; }
-        int Balance() const { return Credits; }
+        Money Balance() const { return Credits; }
         int Capacity() const { return Size ? CargoCapacity(Size) + ModuleLevel(Module::Ship) : 0; }
         int CargoItems() const { return CargoCount; }
         // Gross cargo value versus the actual payout after applying the world advance.
         int PendingCredits() const { return CargoValue; }
         int RecoveryOutstanding() const { return Progress[Current].RecoveryOutstanding; }
         int PendingRecoveryOffset() const {
-            return CargoValue < RecoveryOutstanding() ? CargoValue : RecoveryOutstanding();
+            return CargoFirstValue < RecoveryOutstanding() ? CargoFirstValue : RecoveryOutstanding();
         }
         int PendingNetCredits() const { return CargoValue - PendingRecoveryOffset(); }
         int VacuumTier() const {
@@ -189,32 +223,74 @@ namespace SJ::Economy
             const int unspent = earned > paid ? earned - paid : 0;
             return unspent < remaining ? unspent : remaining;
         }
-        int Spendable() const { return Credits > Reserved() ? Credits - Reserved() : 0; }
+        Money Spendable() const { return Credits > Reserved() ? Credits - Reserved() : 0; }
         bool Travel(int world) {
             // Cargo must be sold before take-off to avoid losing source attribution.
             if (!Size || !WorldValid(world) || world > Frontier || CargoCount) return false;
             Current = world; return true;
         }
-        bool Deposit(int world, int id) {
-            const int value = SourceValue(world, Size, false, id);
-            if (!value || world != Current || CargoCount >= Capacity()) return false;
+        // Only trusted server actors use generation stamps. A stale actor or retry
+        // cannot pay twice, even if the cooldown has already elapsed.
+        Stamp ReadyGeneration(int world, SourceKind kind, int id, Stamp now) const {
+            if (!Size || !WorldValid(world) || world != Current) return -1;
+            const auto& p = Progress[world];
+            const SourceCycle* cycle = nullptr;
+            if (kind == SourceKind::Boss) {
+                if (id != 0 || (p.Boss && !p.Gate)) return -1;
+                cycle = &p.BossCycle;
+            } else if (kind == SourceKind::Salvage || kind == SourceKind::Mob) {
+                if (!SourceValue(world,Size,kind==SourceKind::Mob,id)) return -1;
+                cycle = kind==SourceKind::Mob ? &p.MobCycles[id] : &p.ScrapCycles[id];
+            } else return -1;
+            return cycle->Ready(cycle->Next,now,kind) ? cycle->Next : -1;
+        }
+        bool Deposit(int world, int id, Stamp generation = 0, Stamp now = 0) {
+            const int value = HarvestValue(world,Size,false,id,generation);
+            if (!value || generation < 0 || CargoCount >= Capacity() ||
+                ReadyGeneration(world,SourceKind::Salvage,id,now) != generation) return false;
             auto& p = Progress[world];
-            if (p.Deposited.test(id)) return false;
-            p.Deposited.set(id); ++CargoCount; CargoValue += value; return true;
+            p.ScrapCycles[id].Consume(now,SourceKind::Salvage);
+            if (generation == 0) {
+                p.Deposited.set(id); ++CargoFirstCount; CargoFirstValue += value;
+            }
+            ++CargoCount; CargoValue += value; return true;
         }
         bool Sell() {
             if (!Size || CargoCount == 0) return false;
-            Progress[Current].Sold += CargoCount;
-            EarnSource(Current, CargoValue);
-            CargoCount = CargoValue = 0;
+            auto& p = Progress[Current];
+            p.Sold += CargoFirstCount;
+            EarnSource(Current,CargoFirstValue);
+            EarnRepeat(CargoValue-CargoFirstValue);
+            if (p.Gate) {
+                const int quota = RepeatQuota(SourceCount(Current,Size,false));
+                const int count = p.RepeatSold + CargoCount-CargoFirstCount;
+                p.RepeatSold = count < quota ? count : quota;
+            }
+            CargoCount = CargoValue = CargoFirstCount = CargoFirstValue = 0;
             return true;
         }
-        bool Kill(int world, int id) {
-            const int value = SourceValue(world, Size, true, id);
-            if (!value || world != Current) return false;
+        bool Kill(int world, int id, Stamp generation = 0, Stamp now = 0) {
+            const int value = HarvestValue(world,Size,true,id,generation);
+            if (!value || generation < 0 || ReadyGeneration(world,SourceKind::Mob,id,now) != generation) return false;
             auto& p = Progress[world];
-            if (p.Killed.test(id)) return false;
-            p.Killed.set(id); EarnSource(world, value); return true;
+            p.MobCycles[id].Consume(now,SourceKind::Mob);
+            if (generation == 0) { p.Killed.set(id); EarnSource(world,value); }
+            else {
+                EarnRepeat(value);
+                if (p.Gate && p.RepeatKilled < RepeatQuota(SourceCount(world,Size,true))) ++p.RepeatKilled;
+            }
+            return true;
+        }
+        // Renewable optional cleanup job: needs fresh repeat salvage AND mobs.
+        // No currency-only or elapsed-time-only payout. First-pass story stays separate.
+        bool ClaimRepeatContract() {
+            if (!Size) return false;
+            auto& p = Progress[Current];
+            if (!p.Gate || p.RepeatSold < RepeatQuota(SourceCount(Current,Size,false)) ||
+                p.RepeatKilled < RepeatQuota(SourceCount(Current,Size,true))) return false;
+            p.RepeatSold = p.RepeatKilled = 0;
+            EarnRepeat(Budgets[Current].Side * 2 / 5);
+            GrantTokens(10); return true;
         }
         bool ClaimContract() {
             if (!Size) return false;
@@ -233,16 +309,22 @@ namespace SJ::Economy
             // Vacuum and suit are independently purchasable; ship only after the boss.
             p.GearBought[i] = true; Credits -= price; return true;
         }
-        bool CanDefeatBoss() const {
+        bool CanDefeatBoss(Stamp generation = 0, Stamp now = 0) const {
             const auto& p = Progress[Current];
-            return Size && p.Contract && p.GearBought[0] && p.GearBought[1] && !p.Boss;
+            return Size && generation >= 0 && ReadyGeneration(Current,SourceKind::Boss,0,now) == generation &&
+                (generation == 0 ? p.Contract && p.GearBought[0] && p.GearBought[1] && !p.Boss : p.Gate);
         }
-        bool DefeatBoss() {
-            if (!CanDefeatBoss()) return false;
+        bool DefeatBoss(Stamp generation = 0, Stamp now = 0) {
+            if (!CanDefeatBoss(generation,now)) return false;
             auto& p = Progress[Current];
+            p.BossCycle.Consume(now,SourceKind::Boss);
+            if (generation != 0) {
+                EarnRepeat(RepeatValue(Budgets[Current].Boss));
+                GrantTokens(5); return true;
+            }
             p.Boss = true; Earn(Current, Budgets[Current].Boss); GrantTokens(25);
-            // Minimum-route recovery grant: exact shortfall, based on gross world income,
-            // not wallet balance. No incentive to waste currency and no repeat farming.
+            // Minimum-route advance is based only on the first-pass budget;
+            // repeat farming cannot inflate story or recovery rewards.
             if (p.Earned < Budgets[Current].Mandatory()) {
                 p.Recovery = Budgets[Current].Mandatory() - p.Earned;
                 p.RecoveryOutstanding = p.Recovery;
@@ -283,7 +365,7 @@ namespace SJ::Economy
             if (!physicalObjectiveVerified || !RouteUnlocked(route) || RouteCompleted(route)) return false;
             const int id = int(route);
             CompletedRoutes.set(id);
-            Credits += RouteBudgets[id].Credits;
+            EarnRepeat(RouteBudgets[id].Credits);
             GrantTokens(10);
             return true;
         }

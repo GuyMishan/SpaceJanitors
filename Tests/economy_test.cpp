@@ -160,7 +160,128 @@ static void Run(int crew, int pct, bool reverse) {
     std::cout<<"crew="<<crew<<" coverage="<<pct<<" reverse="<<reverse<<" gross="<<gross
              <<" recovery="<<recovery<<" main surplus="<<gross-mandatory<<"\n";
 }
+static void CheckFarming(int crew) {
+    Ledger l(crew);
+    Stamp now=0;
+    // Repeatedly farm the first source before any gate. Neither story quota
+    // nor first-pass earned totals increase, and no locked world is opened.
+    assert(l.Deposit(0,0,0,now) && l.Sell());
+    assert(l.Kill(0,0,0,now));
+    const int firstEarned=l.GetWorld(0)->Earned;
+    const Money before=l.Balance();
+    for(Stamp gen=1;gen<=2000;++gen) {
+        now+=Cooldown(SourceKind::Mob);
+        assert(!l.Deposit(0,0,gen-1,now));
+        assert(!l.Deposit(0,0,gen+1,now));
+        assert(!l.Deposit(0,0,gen,now-Cooldown(SourceKind::Mob)-1));
+        assert(l.Deposit(0,0,gen,now));
+        assert(!l.Deposit(0,0,gen,now));
+        assert(l.Sell());
+        assert(l.Kill(0,0,gen,now));
+        assert(!l.Kill(0,0,gen,now));
+        assert(!l.ClaimContract() && !l.ClaimRepeatContract());
+        assert(!l.Travel(1) && !l.FinishGate(true));
+    }
+    assert(l.Balance()==before+2000LL*(RepeatValue(SourceValue(0,crew,false,0))+RepeatValue(SourceValue(0,crew,true,0))));
+    assert(l.GetWorld(0)->Sold==1 && l.GetWorld(0)->Killed.count()==1 && l.GetWorld(0)->Earned==firstEarned);
+    // Complete every world using distinct initial sources; test the 300s boss
+    // gate, time checks, and renewable cleanup contracts on every destination.
+    for(int w=0;w<Worlds;++w) {
+        assert(l.Travel(w));
+        for(int id=w==0?1:0;id<SourceCount(w,crew,false);++id) {
+            assert(l.Deposit(w,id,0,now));
+            if(l.CargoItems()==l.Capacity()) assert(l.Sell());
+        }
+        if(l.CargoItems()) assert(l.Sell());
+        for(int id=w==0?1:0;id<SourceCount(w,crew,true);++id) assert(l.Kill(w,id,0,now));
+        assert(l.ClaimContract()); assert(l.BuyGear(Gear::Vacuum)); assert(l.BuyGear(Gear::Suit));
+        assert(l.DefeatBoss(0,now));
+        assert(!l.DefeatBoss(1,now+Cooldown(SourceKind::Boss)));
+        assert(l.BuyGear(Gear::Ship)); assert(l.FinishGate(true));
+        assert(!l.DefeatBoss(1,now+Cooldown(SourceKind::Boss)-1));
+        now+=Cooldown(SourceKind::Boss);
+        const auto tokens=l.GetPlayer(0)->Tokens;
+        const auto balance=l.Balance();
+        assert(l.CanDefeatBoss(1,now)); assert(l.DefeatBoss(1,now));
+        assert(!l.DefeatBoss(1,now+Cooldown(SourceKind::Boss)));
+        assert(l.Balance()==balance+RepeatValue(Budgets[w].Boss));
+        assert(l.GetPlayer(0)->Tokens==tokens+5);
+        assert(!l.ClaimSide(false));
+        // Every job requires fresh repeat sources (not first-time rewards).
+        assert(!l.ClaimRepeatContract());
+        for(int cycle=0;cycle<20;++cycle) {
+            now+=Cooldown(SourceKind::Mob);
+            for(int id=0;id<RepeatQuota(SourceCount(w,crew,false));++id) {
+                const Stamp gen=l.ReadyGeneration(w,SourceKind::Salvage,id,now);
+                assert(gen>=1); assert(l.Deposit(w,id,gen,now));
+                assert(!l.Deposit(w,id,gen,now));
+                if(l.CargoItems()==l.Capacity()) assert(l.Sell());
+            }
+            if(l.CargoItems()) assert(l.Sell());
+            assert(!l.ClaimRepeatContract());
+            for(int id=0;id<RepeatQuota(SourceCount(w,crew,true));++id) {
+                const Stamp gen=l.ReadyGeneration(w,SourceKind::Mob,id,now);
+                assert(gen>=1 && l.Kill(w,id,gen,now));
+            }
+            const auto jobBalance=l.Balance(), jobTokens=l.GetPlayer(0)->Tokens;
+            assert(l.ClaimRepeatContract() && !l.ClaimRepeatContract());
+            assert(l.Balance()==jobBalance+Budgets[w].Side*2/5);
+            assert(l.GetPlayer(0)->Tokens==jobTokens+10);
+            for(int seat=1;seat<crew;++seat) assert(l.GetPlayer(seat)->Tokens==l.GetPlayer(0)->Tokens);
+        }
+        assert(l.GetWorld(w)->Earned==Budgets[w].Gross());
+        if(w>0) assert(l.Travel(w-1) && l.Travel(w));
+        assert(!l.Travel(w+2));
+    }
+    assert(l.Complete());
+    // Revisit the first completed world: repeated sources still earn.
+    assert(l.Travel(0));
+    now+=Cooldown(SourceKind::Boss);
+    const auto b=l.Balance();
+    assert(l.DefeatBoss(2,now)); assert(l.Balance()==b+RepeatValue(Budgets[0].Boss));
+    assert(l.ReadyGeneration(1,SourceKind::Mob,0,now)==-1);
+    assert(l.ReadyGeneration(0,static_cast<SourceKind>(100),0,now)==-1);
+    assert(l.ReadyGeneration(0,SourceKind::Mob,-1,now)==-1);
+    assert(!l.Kill(0,0,-1,now) && !l.Deposit(0,0,-1,now));
+    assert(l.ReadyGeneration(0,SourceKind::Mob,0,MoneyMax)==-1);
+}
+static void CheckFarmingAdvance() {
+    Ledger l(1);
+    for(int w=0;w<Worlds;++w) {
+        assert(l.Travel(w));
+        Collect(l,w,Quota(SourceCount(w,1,false)));
+        Kill(l,w,Quota(SourceCount(w,1,true)));
+        Finish(l,w);
+    }
+    const int w=Worlds-1;
+    const int outstanding=l.RecoveryOutstanding();
+    assert(outstanding>0);
+    const int firstId=Quota(SourceCount(w,1,false));
+    const int firstValue=SourceValue(w,1,false,firstId);
+    const int farmValue=RepeatValue(SourceValue(w,1,false,0));
+    const Stamp scrapTime=Cooldown(SourceKind::Salvage);
+    assert(!l.Deposit(w,0,1,scrapTime-1));
+    assert(l.Deposit(w,0,1,scrapTime));
+    assert(l.PendingRecoveryOffset()==0 && l.PendingNetCredits()==farmValue);
+    assert(l.Deposit(w,firstId,0,scrapTime));
+    assert(l.PendingCredits()==farmValue+firstValue);
+    const int offset=std::min(firstValue,outstanding);
+    assert(l.PendingRecoveryOffset()==offset);
+    const Money prior=l.Balance();
+    assert(l.Sell());
+    assert(l.Balance()==prior+farmValue+firstValue-offset);
+    assert(l.RecoveryOutstanding()==outstanding-offset);
+    assert(!l.Kill(w,0,1,Cooldown(SourceKind::Mob)-1));
+    assert(l.Kill(w,0,1,Cooldown(SourceKind::Mob)));
+    assert(l.RecoveryOutstanding()==outstanding-offset);
+}
 int main() {
+    static_assert(AddMoney(MoneyMax-1,2)==MoneyMax);
+    static_assert(RepeatValue(std::numeric_limits<int>::max())==std::numeric_limits<int>::max()/2+1);
+    static_assert(Cooldown(SourceKind::Salvage)==60000);
+    for(int crew=1;crew<=4;++crew) CheckFarming(crew);
+    CheckFarmingAdvance();
+    std::cout<<"Renewable economy: 8000 repeated source pairs, 400 fresh repeat jobs, five worlds and four crew sizes passed\n";
     static_assert(VacuumStats(1,0,false).MaxMassGrams==5000);
     static_assert(VacuumStats(5,5,true).MaxMassGrams==250000);
     static_assert(VacuumStats(5,5,true).RangeCm==2000);
