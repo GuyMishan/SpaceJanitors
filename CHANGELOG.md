@@ -22,3 +22,9 @@
 - Added vertical slice/boss/optional-area design, art consultation brief, multiplayer audit, and QA-driven issue workflow with a cloud validation script.
 - Source hardening: scrap consumption latch and out-of-bounds recovery, vacuum intent guard, gravity-preserving incapacitation, visible-target drone pursuit, explicit four-seat admission, yard-only spawning, mass replication.
 - Independent QA discovered rapid vacuum reactivation could drop a final held press; dedicated MP-10 agent implemented deferred last-intent activation and lifecycle cancellation.
+
+## Campaign economy balance
+- Added source-based credits, scaled budgets, gate requirements, recovery advance, optional quest/route payouts, gear/modules/companions, 30 direct skins and duplicate-free capsules.
+- Added authority-only GameState adapters, opt-in campaign mode, source IDs, sale/kill integration, HUD gross/net/reserve status and functional stat tuning (vacuum/suit/cargo); no-ammo pulse and stable-ID scrap recovery.
+- Separated legacy campaign route prototype; tested 32 economic coverage scenarios, 1000 randomized campaign runs, worst-case source quotas, full completion spending, future gate locks, and one-time awards. Five suites, strict warning flags and UBSan.
+- Updated design, QA and status; actual UE build, multiplayer, maps, authored objectives, NPC UI, persistence and playtime remain unverified.

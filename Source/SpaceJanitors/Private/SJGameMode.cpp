@@ -24,8 +24,9 @@ APlayerController* ASJGameMode::Login(UPlayer* NewPlayer, ENetRole InRemoteRole,
     // before either acquired a controller. Include the listen host and any
     // spectator/split-screen controllers in the same four-seat prototype limit.
     constexpr int32 MaxCrewPlayers = 4;
-    if (GetWorld()->GetNumPlayerControllers() >= MaxCrewPlayers) {
-        ErrorMessage = TEXT("Crew is full (maximum 4 players).");
+    const int32 SeatLimit = bUseCampaignEconomy ? FMath::Clamp(CampaignCrewSize, 1, MaxCrewPlayers) : MaxCrewPlayers;
+    if (GetWorld()->GetNumPlayerControllers() >= SeatLimit) {
+        ErrorMessage = TEXT("Crew is full.");
         return nullptr;
     }
     return Super::Login(NewPlayer, InRemoteRole, Portal, Options, UniqueId, ErrorMessage);
@@ -34,7 +35,13 @@ void ASJGameMode::BeginPlay()
 {
     Super::BeginPlay();
     auto* World = GetWorld();
-    if (!HasAuthority() || !bSpawnPrototypeArena || !World) return;
+    if (!HasAuthority() || !World) return;
+    if (bUseCampaignEconomy) {
+        if (auto* State = World->GetGameState<ASJGameState>())
+            State->StartCampaignEconomy(FMath::Clamp(CampaignCrewSize, 1, 4));
+        return;
+    }
+    if (!bSpawnPrototypeArena) return;
 
     // Match the complete package, not just its leaf name. PIE renames the
     // package with the world's streaming prefix (e.g. UEDPIE_0_).

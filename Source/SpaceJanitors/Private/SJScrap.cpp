@@ -3,6 +3,7 @@
 #include "SJTarget.h"
 #include "SJGameState.h"
 #include "Core/SJRules.h"
+#include "Core/SJEconomy.h"
 #include "Engine/World.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -31,7 +32,9 @@ void ASJScrap::BeginPlay()
 {
     Super::BeginPlay();
     RecoveryLocation = GetActorLocation();
-    SetActorTickEnabled(HasAuthority() && bRecoverOutsidePrototypeYard);
+    RecoveryRotation = GetActorRotation();
+    bRecoveryInitialized = true;
+    SetActorTickEnabled(HasAuthority() && (bRecoverOutsidePrototypeYard || HasCampaignSourceId()));
     ApplyMassProperties();
 }
 void ASJScrap::ApplyMassProperties()
@@ -68,7 +71,7 @@ bool ASJScrap::TryClaim(ASJCharacter* Character)
 bool ASJScrap::TryDepositTo(ASJGameState& State, ASJCharacter* Character)
 {
     if (!HasAuthority() || bConsumed || !IsValid(Character) || ClaimedBy != Character) return false;
-    if (!State.DepositScrap(CreditValue)) return false;
+    if (!State.DepositScrap(CreditValue, CampaignWorldIndex, CampaignSourceId)) return false;
     // Ledger commit and this latch are in the same authoritative game-thread call.
     // Even if Destroy unexpectedly refuses, this item can never be claimed or sold again.
     bConsumed = true;
@@ -81,19 +84,59 @@ bool ASJScrap::TryDepositTo(ASJGameState& State, ASJCharacter* Character)
     Destroy();
     return true;
 }
-void ASJScrap::Tick(float DeltaSeconds)
+bool ASJScrap::HasCampaignSourceId() const
 {
-    Super::Tick(DeltaSeconds);
-    if (!HasAuthority() || bConsumed || !bRecoverOutsidePrototypeYard) return;
-    const FVector P = GetActorLocation();
-    if (FMath::Abs(P.X) <= 1700.0 && FMath::Abs(P.Y) <= 1700.0 && P.Z >= -150.0 && P.Z <= 2500.0) return;
-    // Preserve finite prototype inventory when a launch escapes the test yard.
+    return SJ::Economy::WorldValid(CampaignWorldIndex) &&
+        CampaignSourceId >= 0 && CampaignSourceId < SJ::Economy::MaxSources;
+}
+bool ASJScrap::ShouldRecoverCampaignSource() const
+{
+    if (!HasAuthority() || bConsumed || !bRecoveryInitialized || !HasCampaignSourceId()) return false;
+    const auto* State = GetWorld() ? GetWorld()->GetGameState<ASJGameState>() : nullptr;
+    return State && State->Crew.bCampaign &&
+        SJ::Economy::SourceValue(CampaignWorldIndex, State->Crew.CrewSize, false, CampaignSourceId) > 0;
+}
+void ASJScrap::RecoverToSpawn(bool bResetRotation)
+{
+    if (!HasAuthority() || bConsumed || !Mesh || !bRecoveryInitialized) return;
     ClaimedBy = nullptr;
     ArmedUntil = -1.0;
-    SetActorLocation(RecoveryLocation, false, nullptr, ETeleportType::TeleportPhysics);
+    if (bResetRotation)
+        SetActorLocationAndRotation(RecoveryLocation, RecoveryRotation, false, nullptr, ETeleportType::TeleportPhysics);
+    else
+        SetActorLocation(RecoveryLocation, false, nullptr, ETeleportType::TeleportPhysics);
     Mesh->SetPhysicsLinearVelocity(FVector::ZeroVector);
     Mesh->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
     ForceNetUpdate();
+}
+void ASJScrap::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    if (!HasAuthority() || bConsumed) return;
+    const FVector P = GetActorLocation();
+    if (ShouldRecoverCampaignSource()) {
+        const FVector Relative = P - RecoveryLocation;
+        const double Radius = FMath::Max(1000.f, CampaignRecoveryRadiusCm);
+        if (Relative.SizeSquared2D() > Radius * Radius ||
+            Relative.Z < -FMath::Max(100.f, CampaignRecoveryBelowCm) ||
+            Relative.Z > FMath::Max(1000.f, CampaignRecoveryAboveCm))
+            RecoverToSpawn(true);
+        return;
+    }
+    // Keep the existing prototype-yard behavior and fixed test boundaries.
+    if (!bRecoverOutsidePrototypeYard) return;
+    if (FMath::Abs(P.X) <= 1700.0 && FMath::Abs(P.Y) <= 1700.0 && P.Z >= -150.0 && P.Z <= 2500.0) return;
+    RecoverToSpawn(false);
+}
+void ASJScrap::FellOutOfWorld(const UDamageType& DamageType)
+{
+    // KillZ may be crossed between periodic checks. Preserve the same finite
+    // campaign source actor (not a newly credited respawn) even in that case.
+    if (ShouldRecoverCampaignSource()) {
+        RecoverToSpawn(true);
+        return;
+    }
+    Super::FellOutOfWorld(DamageType);
 }
 void ASJScrap::ReleaseClaim(ASJCharacter* Character)
 {
@@ -108,6 +151,8 @@ void ASJScrap::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const
     DOREPLIFETIME(ASJScrap, MassGrams);
     DOREPLIFETIME(ASJScrap, CreditValue);
     DOREPLIFETIME(ASJScrap, ClaimedBy);
+    DOREPLIFETIME(ASJScrap, CampaignWorldIndex);
+    DOREPLIFETIME(ASJScrap, CampaignSourceId);
 }
 
 void ASJScrap::ArmLaunch(ASJCharacter* Character)

@@ -12,6 +12,15 @@ namespace SJ
     constexpr float DroneAttackRangeCm = 160.f;
     constexpr float DroneWindupSeconds = 0.75f;
     constexpr float DroneCooldownSeconds = 1.5f;
+    // Campaign-only emergency attack: finite salvage can all be sold.
+    constexpr int VacuumPulseDamage = 8;
+    constexpr float VacuumPulseRangeCm = 450.f;
+    constexpr double VacuumPulseCooldownSeconds = 1.0;
+    constexpr bool CanUseVacuumPulse(bool campaign, bool standing, bool hasHeldScrap,
+                                     double now, double nextPulse)
+    {
+        return campaign && standing && !hasHeldScrap && now >= nextPulse;
+    }
 
     constexpr int ApplySuitDamage(int integrity, int damage, bool protectedByRecovery)
     {

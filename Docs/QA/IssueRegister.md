@@ -17,3 +17,18 @@ Evidence: static source audit, portable C++ tests. No in-engine failures or veri
 | MP-10 | Medium | Rapid reactivation within server rate window loses a genuine held input | Source repair by dedicated fix agent; independent source recheck passed; pending PIE | Press-release-press within 100 ms; final held intent activates after window, release cancels, lifecycle clears pending |
 
 No issue is marked fully verified until its acceptance evidence is obtained. Portable tests all currently pass.
+
+## Campaign economy (source/portable QA; engine pending)
+| Ticket | Status | Acceptance |
+|---|---|---|
+| ECO-QA-01 | Fixed, portable pass | Sale gross/net/advance HUD and actual credited value match; engine replication pending. |
+| ECO-QA-02 | Fixed, portable pass | Legacy boss-only helper separate; actual navigator must call physical-gate ledger. |
+| ECO-QA-03 | Fixed, portable pass | First-world optional module and companion purchases; all later minimum routes clear with optional spending. |
+| ECO-QA-04 | Fixed source + combat math pass | Sell every salvage then kill all mandatory mobs/boss via campaign pulse; actual engine combat pending. |
+| ECO-QA-05 | Fixed source, engine blocked | Escape configured map boundaries/KillZ; same stable-ID actor returns, no phantom reward; test clear spawn and map bounds. |
+| ECO-QA-06 | Open, engine/content | Author stable source catalog, correct mass/HP and actual physical objective verification at all five worlds and optional routes. |
+| ECO-QA-07 | Open, integration | Bind stable seats to identities and persist complete ledger through save/load, travel, reconnect; no replay/multiplication. |
+| ECO-QA-08 | Open, integration | NPC purchase UI authorization, owned cosmetics equip, creature capture, companion AI/equip, ship speed and travel implementation. |
+| ECO-QA-09 | Open, engine | Benchmark real playtime, feel and resource throughput; tune costs and quotas. |
+| ECO-QA-10 | Fixed, portable/UBSan pass | Extreme invalid suit-tier values clamp before subtraction; no signed overflow. |
+| ECO-QA-11 | Fixed, portable/UBSan pass | Invalid vacuum tier rejected before uint8 enum conversion; wrapped tier cannot become a valid tier. |

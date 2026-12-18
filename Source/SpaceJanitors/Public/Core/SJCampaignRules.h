@@ -1,8 +1,13 @@
 #pragma once
-// Portable authoritative campaign progression. No Unreal or platform dependency.
+// Legacy, portable campaign-route prototype retained for design/reference tests.
+// NOT the authoritative campaign progression: this pre-economy experiment
+// opens destinations on boss defeat alone and has no physical gate or ship purchase.
+// Production campaign navigation must use SJ::Economy::Ledger from SJEconomy.h;
+// do not use these helpers to authorize in-game travel or side destinations.
+// The optional route table is only a prototype until integrated with the ledger.
 #include <cstdint>
 
-namespace SJ
+namespace SJ::LegacyCampaign
 {
     // Explicit stable values support a future versioned save format.
     enum class Destination : std::int32_t
@@ -151,9 +156,8 @@ namespace SJ
         return ValidCampaign(s) && (s.OptionalMask & OptionalDestinationBit(d))!=0u;
     }
 
-    // Operations are intended to be called on the authority after checking player
-    // permissions and validating the actual objective/travel/boss event. The rules
-    // never trust a client report. Failed operations do not mutate CampaignState.
+    // Legacy prototype operations; failed operations do not mutate CampaignState.
+    // Do not authorize actual server travel through these helpers.
     inline bool TravelTo(CampaignState& s, Destination d)
     {
         if (!IsUnlocked(s,d) || s.Current==d) return false;

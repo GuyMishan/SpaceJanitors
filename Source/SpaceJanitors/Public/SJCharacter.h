@@ -58,6 +58,8 @@ private:
     float NextAcquireTime = 0.f;
     double NextVacuumStartTime = 0.0;
     float NextActionTime = 0.f;
+    double NextVacuumPulseAt = 0.0;
+    void TryVacuumPulse();
     void ReleaseScrap();
     void TryAcquire();
     bool IsNearRecycler() const;

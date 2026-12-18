@@ -17,21 +17,46 @@ void ASJHUD::DrawHUD()
     if (!State) return;
     const auto& Crew = State->Crew;
     DrawText(FString::Printf(TEXT("CREW: %d credits   |   VACUUM: Tier %d"), Crew.Credits, Crew.VacuumTier), FLinearColor::White, 24, 24, nullptr, 1.2f);
-    DrawText(FString::Printf(TEXT("CARGO: %d/%d   |   Sale value: %d"), Crew.CargoCount, SJ::CargoCapacity, Crew.CargoValue), FLinearColor::White, 24, 52);
-    DrawText(FString::Printf(TEXT("CONTRACT: Scrap recovery %d/%d   |   %s"), FMath::Min(Crew.SoldCount, SJ::ContractQuota), SJ::ContractQuota,
-        Crew.SoldCount >= SJ::ContractQuota ? TEXT("COMPLETE") : TEXT("100 bonus credits")), FLinearColor::Yellow, 24, 78);
+    if (Crew.bCampaign) {
+        DrawText(FString::Printf(TEXT("CARGO: %d/%d | Gross: %d | Net sale: %d | Advance offset: %d"),
+            Crew.CargoCount, Crew.CargoCapacity, Crew.CargoValue, Crew.CargoNetValue, Crew.CargoRecoveryOffset),
+            FLinearColor::White, 24, 52);
+    } else {
+        DrawText(FString::Printf(TEXT("CARGO: %d/%d   |   Sale value: %d"),
+            Crew.CargoCount, Crew.CargoCapacity, Crew.CargoValue), FLinearColor::White, 24, 52);
+    }
+    if (Crew.bCampaign) {
+        DrawText(FString::Printf(TEXT("WORLD %d: Scrap %d/%d | Mobs %d/%d | %s"), Crew.WorldIndex+1,
+            Crew.SoldCount, Crew.RequiredSold, Crew.KilledCount, Crew.RequiredKills,
+            Crew.bContractComplete ? TEXT("COMPLETE") : TEXT("OPEN")), FLinearColor::Yellow, 24, 78);
+        DrawText(FString::Printf(TEXT("Reserved: %d | Optional: %d | Suit: %d | Ship: %d"),
+            Crew.Reserved, Crew.Spendable, Crew.SuitTier, Crew.ShipTier), FLinearColor::White, 24, 156);
+    } else {
+        DrawText(FString::Printf(TEXT("CONTRACT: Scrap recovery %d/%d   |   %s"),
+            FMath::Min(Crew.SoldCount, Crew.RequiredSold), Crew.RequiredSold,
+            Crew.bContractComplete ? TEXT("COMPLETE") : TEXT("100 bonus credits")), FLinearColor::Yellow, 24, 78);
+    }
     const auto* Character = Cast<ASJCharacter>(GetOwningPawn());
     if (Character && IsValid(Character->HeldScrap)) {
-        DrawText(FString::Printf(TEXT("Tethered scrap: %d credits"), Character->HeldScrap->CreditValue), FLinearColor::Green, 24, 104);
+        if (Crew.bCampaign) {
+            const int32 Gross = SJ::Economy::SourceValue(Character->HeldScrap->CampaignWorldIndex,
+                Crew.CrewSize, false, Character->HeldScrap->CampaignSourceId);
+            const int32 RemainingAdvance = FMath::Max(0, Crew.RecoveryOutstanding - Crew.CargoRecoveryOffset);
+            DrawText(FString::Printf(TEXT("Tethered scrap: %d gross | %d additional net"), Gross,
+                Gross - FMath::Min(Gross, RemainingAdvance)), FLinearColor::Green, 24, 104);
+        } else {
+            DrawText(FString::Printf(TEXT("Tethered scrap: %d credits"), Character->HeldScrap->CreditValue),
+                FLinearColor::Green, 24, 104);
+        }
     }
     if (Character) {
         DrawText(FString::Printf(TEXT("SUIT: %d%% %s"), Character->SuitIntegrity, Character->IsDowned() ? TEXT("| DOWNED") : TEXT("")), Character->IsDowned() ? FLinearColor::Red : FLinearColor::White, 24, 130);
         const FString Message = Character->GetActionMessage();
         if (!Message.IsEmpty()) DrawText(Message, FLinearColor::Cyan, 24, Canvas->ClipY-83);
     }
-    const FString UpgradeLabel = Crew.VacuumTier < 5
-        ? FString::Printf(TEXT("U Host upgrade (%d)"), SJ::Spec(static_cast<SJ::Tier>(Crew.VacuumTier+1)).UpgradeCost)
-        : TEXT("Vacuum max tier");
+    const FString UpgradeLabel = Crew.VacuumPrice > 0
+        ? FString::Printf(TEXT("U Host vacuum/ability upgrade (%d)"), Crew.VacuumPrice)
+        : TEXT("Vacuum upgrade unavailable here");
     DrawText(TEXT("LMB Vacuum | RMB Launch | E Deposit | F Sell | R Rescue"), FLinearColor::White, 24, Canvas->ClipY-52);
     DrawText(UpgradeLabel, FLinearColor::White, 24, Canvas->ClipY-28);
 }

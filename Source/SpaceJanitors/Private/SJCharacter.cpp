@@ -2,6 +2,7 @@
 #include "SJScrap.h"
 #include "SJRecycler.h"
 #include "SJGameState.h"
+#include "SJTarget.h"
 #include "Core/SJCrewLedger.h"
 #include "Core/SJCombatRules.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -153,13 +154,16 @@ void ASJCharacter::TryAcquire()
     const auto* State = CrewState();
     if (!State || !Controller) return;
     const auto Tier = static_cast<SJ::Tier>(State->Crew.VacuumTier);
+    const auto VacuumSpec = State->Crew.bCampaign
+        ? SJ::Economy::VacuumStats(State->Crew.VacuumTier, State->Crew.VacuumModules, State->Crew.bUltimate)
+        : SJ::Spec(Tier);
     const FVector Eye = Camera->GetComponentLocation();
     const FVector Forward = GetBaseAimRotation().Vector();
     FHitResult Hit;
     FCollisionQueryParams Params(SCENE_QUERY_STAT(VacuumTrace), false, this);
-    if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + Forward * SJ::Spec(Tier).RangeCm, ECC_Visibility, Params)) return;
+    if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + Forward * VacuumSpec.RangeCm, ECC_Visibility, Params)) return;
     auto* Scrap = Cast<ASJScrap>(Hit.GetActor());
-    if (IsValid(Scrap) && SJ::CanPull(Tier, Scrap->MassGrams) && Scrap->TryClaim(this)) HeldScrap = Scrap;
+    if (IsValid(Scrap) && Scrap->MassGrams > 0 && Scrap->MassGrams <= VacuumSpec.MaxMassGrams && Scrap->TryClaim(this)) HeldScrap = Scrap;
 }
 void ASJCharacter::Tick(float DeltaSeconds)
 {
@@ -176,7 +180,9 @@ void ASJCharacter::Tick(float DeltaSeconds)
     if (!bVacuumActive) return;
     const auto* State = CrewState();
     if (!State) return;
-    const auto Spec = SJ::Spec(static_cast<SJ::Tier>(State->Crew.VacuumTier));
+    const auto Spec = State->Crew.bCampaign
+        ? SJ::Economy::VacuumStats(State->Crew.VacuumTier, State->Crew.VacuumModules, State->Crew.bUltimate)
+        : SJ::Spec(static_cast<SJ::Tier>(State->Crew.VacuumTier));
     if (!IsValid(HeldScrap) || HeldScrap->ClaimedBy != this) {
         HeldScrap = nullptr;
         if (GetWorld()->GetTimeSeconds() >= NextAcquireTime) {
@@ -211,10 +217,34 @@ bool ASJCharacter::TryAction()
 }
 void ASJCharacter::ServerLaunch_Implementation()
 {
-    if (!TryAction() || !CanUseHeldScrap()) return;
+    if (!TryAction()) return;
+    // An invalid tether is not permission to launch through walls. Only the
+    // empty-handed campaign player gets the ammunition-free emergency pulse.
+    if (!IsValid(HeldScrap)) {
+        TryVacuumPulse();
+        return;
+    }
+    if (!CanUseHeldScrap()) return;
     HeldScrap->ArmLaunch(this);
     HeldScrap->Mesh->AddImpulse(GetBaseAimRotation().Vector() * 1400.f, NAME_None, true);
     StopVacuum();
+}
+void ASJCharacter::TryVacuumPulse()
+{
+    if (!HasAuthority() || !Controller || !GetWorld() || !Camera) return;
+    const auto* State = CrewState();
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (!SJ::CanUseVacuumPulse(State && State->Crew.bCampaign, !IsDowned(),
+                               IsValid(HeldScrap), Now, NextVacuumPulseAt)) return;
+    NextVacuumPulseAt = Now + SJ::VacuumPulseCooldownSeconds;
+    FHitResult Hit;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(VacuumPulse), false, this);
+    const FVector Eye = Camera->GetComponentLocation();
+    if (GetWorld()->LineTraceSingleByChannel(Hit, Eye,
+        Eye + GetBaseAimRotation().Vector() * SJ::VacuumPulseRangeCm, ECC_Visibility, Params)) {
+        if (auto* Target = Cast<ASJTarget>(Hit.GetActor()); IsValid(Target))
+            Target->ApplyScrapDamage(State->Crew.bUltimate ? 12 : SJ::VacuumPulseDamage);
+    }
 }
 bool ASJCharacter::IsNearRecycler() const
 {
@@ -271,12 +301,12 @@ void ASJCharacter::ServerSellCargo_Implementation()
     auto* State = CrewState();
     if (!State) return;
     const int PreviousCredits = State->Crew.Credits;
-    const int PreviousSold = State->Crew.SoldCount;
+    const bool bPreviousContract = State->Crew.bContractComplete;
     if (!State->SellCargo()) {
         ClientActionMessage(TEXT("No cargo to sell or sale unavailable."));
         return;
     }
-    const bool bContract = PreviousSold < SJ::ContractQuota && State->Crew.SoldCount >= SJ::ContractQuota;
+    const bool bContract = !bPreviousContract && State->Crew.bContractComplete;
     ClientActionMessage(FString::Printf(TEXT("+%d credits%s"), State->Crew.Credits - PreviousCredits,
         bContract ? TEXT(" (contract reward included!)") : TEXT("")));
 }
@@ -293,14 +323,17 @@ void ASJCharacter::ServerUpgrade_Implementation()
         return;
     }
     if (auto* State = CrewState()) {
-        ClientActionMessage(State->Upgrade() ? TEXT("Crew vacuum upgraded!") : TEXT("Upgrade unavailable."));
+        ClientActionMessage(State->Upgrade() ? TEXT("Crew vacuum/ability upgraded!") : TEXT("Upgrade unavailable."));
     }
 }
 bool ASJCharacter::ApplyHazardDamage(int32 Damage)
 {
     if (!HasAuthority() || !Controller) return false;
     const double Now = GetWorld()->GetTimeSeconds();
-    const int32 NewIntegrity = SJ::ApplySuitDamage(SuitIntegrity, Damage, Now < InvulnerableUntil);
+    const auto* State = CrewState();
+    const int32 EffectiveDamage = State && State->Crew.bCampaign
+        ? SJ::Economy::SuitDamage(Damage, State->Crew.SuitTier, State->Crew.SuitModules) : Damage;
+    const int32 NewIntegrity = SJ::ApplySuitDamage(SuitIntegrity, EffectiveDamage, Now < InvulnerableUntil);
     if (NewIntegrity == SuitIntegrity) return false;
     SuitIntegrity = NewIntegrity;
     if (IsDowned()) {
